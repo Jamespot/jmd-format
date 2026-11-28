@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from 'no
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { fetchAt } from './net.mjs';
 import { STOCK_BANK, stockPhoto } from './stock.mjs';
 
@@ -18,6 +19,32 @@ export const uploadsDir = () => process.env.JMD_UPLOADS_DIR || null;
    caller. Without one, a box is read by whoever names it — its id is the key. */
 let uploadSource = null;
 export const setUploadSource = fn => { uploadSource = typeof fn === 'function' ? fn : null; };
+/* A dropped file outlives its box (2026-11-28, a deck online lost its seven pictures at the first visit after a release):
+   the box is gone after 24 h, but the deck that named it already holds the picture, in the built file it was stored with.
+   Whoever rebuilds a stored deck — the read page after a release, the editor, an export, an update — runs the build inside
+   withKept(), handing over what that deck's own files hold (keptUploads below); a `up:` reference whose box no longer has
+   the file is then drawn from there. Only that deck's copies, only `up:` references, and the bytes sniffed again. */
+const keptScope = new AsyncLocalStorage();
+export const withKept = (kept, fn) => keptScope.run(kept && typeof kept === 'object' ? kept : {}, fn);
+const KEPT_URI = /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/]+={0,2})$/;
+const KEPT_MAX = 2 * 1024 * 1024; // a box takes 2 MB per file: a copy bigger than that was never one of ours
+/** The `up:` pictures a built file carries, `{ 'up:<box>/<name>': data URI }`: read from its assets table, each key the strict
+    reference form, each value a base64 image whose bytes are what it says. Anything else in the file is left where it is. */
+export function keptUploads(html) {
+  const out = {};
+  const m = /<script type="application\/json" id="assets">([\s\S]*?)<\/script>/.exec(Buffer.isBuffer(html) ? html.toString('utf8') : String(html || ''));
+  if (!m) return out;
+  let table; try { table = JSON.parse(m[1]); } catch { return out; }
+  if (!table || typeof table !== 'object' || Array.isArray(table)) return out;
+  for (const [ref, uri] of Object.entries(table)) if (keptOk(ref, uri)) out[ref] = uri;
+  return out;
+}
+export function keptOk(ref, uri) {
+  if (!UPLOAD_REF.test(ref) || typeof uri !== 'string') return false;
+  const u = KEPT_URI.exec(uri); if (!u) return false;
+  const bytes = Buffer.from(u[2], 'base64');
+  return bytes.length > 0 && bytes.length <= KEPT_MAX && sniff(bytes) === u[1];
+}
 const INDEX_TTL = 10 * 60 * 1000, FILE_MAX = 2 * 1024 * 1024, INDEX_MAX = 4 * 1024 * 1024, DECK_MAX = 20 * 1024 * 1024;
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', gif: 'image/gif' };
 
@@ -128,7 +155,7 @@ export async function resolveImages(refs, brandBanks, { stock = false } = {}) {
       if (!dir) { refused[src] = 'drop boxes exist on the hosted connector only: use a file next to the .jmd'; continue; }
       const file = join(dir, m[1], m[2]);
       let mine = true; if (uploadSource) { try { mine = (await uploadSource(m[1])) !== false; } catch { mine = false; } }
-      let bytes; try { if (!mine) throw new Error('not this caller\'s'); bytes = readFileSync(file); } catch { refused[src] = `no file "${m[2]}" in this drop box (the box is unknown, gone after 24 h, or the file was never dropped — jmd_upload lists what it holds)`; continue; }
+      let bytes; try { if (!mine) throw new Error('not this caller\'s'); bytes = readFileSync(file); } catch { const kept = (keptScope.getStore() || {})[src]; if (keptOk(src, kept)) { assets[src] = kept; continue; } refused[src] = `no file "${m[2]}" in this drop box (the box is unknown, gone after 24 h, or the file was never dropped — jmd_upload lists what it holds)`; continue; }
       const mime = sniff(bytes); if (!mime) { refused[src] = `"${m[2]}" is not an image`; continue; }
       assets[src] = `data:${mime};base64,${bytes.toString('base64')}`;
       continue;
