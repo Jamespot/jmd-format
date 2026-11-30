@@ -1572,6 +1572,9 @@ svg{--mark-dot:var(--brand-primary)}
 .slide.brand-section-mark .divider--big-n:before{content:"";flex:none;width:calc(var(--slide-w) * .054);height:calc(var(--slide-w) * .039);margin-top:calc(14px * var(--type-scale,1));background:var(--sec-mark)}
 /* section-mark: arrow — the mark is the charter's arrow pointing at the title (2026-11-19, SFIL), the block cut to its shape */
 .slide.brand-secmark-arrow.brand-section-mark .divider--big-n:before{clip-path:polygon(100% 0,100% 100%,0 58.7%,0 42.2%)}
+/* title-mark: rule — a thin rule in the accent beside every title (2026-11-30, GPSA): it stands in the margin, the title's words
+   keep their place; as tall as the title, wherever the title stands */
+.slide.brand-title-rule :is(.slide-h1,.slide-h2){border-left:2px solid var(--brand-accent);padding-left:.38em;margin-left:calc(-.38em - 2px)}
 /* cover-image — the charter's cover picture on the deck's first cover, on its right (or left) side, at its share of the width,
    its own proportions kept and shown whole; the cover's words keep to the other side */
 .slide.brand-cover-image .brand-cover-art{position:absolute;top:0;bottom:0;width:calc(var(--slide-w) * var(--brand-cover-image-size,.45));display:flex;align-items:center;z-index:1;pointer-events:none}

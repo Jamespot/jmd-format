@@ -1328,6 +1328,27 @@ try {
         'PowerPoint → brand: a dark template\'s white text is not proposed for white pages — its text takes the template\'s dark colour, and the card says why', val(geo, 'ink'));
       ok([contoso, geo].every(r => contrastOf(val(r, 'ink'), '#ffffff') >= 4.5 && val(r, 'decor') === 'none' && /La couverture : \d formes? dessinées? d'une façon non lue/.test(fr(r))),
         'PowerPoint → brand: every proposed text reads at 4.5:1 on white, and shapes whose outline is not read are said, counted, and give no decoration', fr(contoso));
+      /* GPSA (Nicolas, 2026-11-30): the master draws a thin vertical rule just left of the title (a connector), an L in the bottom-left
+         corner (two rectangles painted by their style's fillRef, one turned a quarter), and numbers its pages — with no rule at the
+         foot. Read: the rule as `title-mark: rule` (not a drawing pinned to the page), the L as one corner drawing, no footer band. */
+      const styled = (name, x, y, cx, cy, rot = '') => `<p:sp><p:nvSpPr><p:cNvPr id="9" name="${name}"/><p:cNvSpPr/><p:nvPr userDrawn="1"/></p:nvSpPr><p:spPr><a:xfrm${rot}><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln><a:noFill/></a:ln></p:spPr><p:style><a:lnRef idx="2"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef></p:style><p:txBody><a:bodyPr/><a:p><a:endParaRPr/></a:p></p:txBody></p:sp>`;
+      const gpsaMaster = `<p:sldMaster ${P}><p:cSld><p:spTree>`
+        + `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title Placeholder 1"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="838200" y="198312"/><a:ext cx="9000000" cy="914400"/></a:xfrm></p:spPr></p:sp>`
+        + `<p:sp><p:nvSpPr><p:cNvPr id="5" name="Slide Number"/><p:cNvSpPr/><p:nvPr><p:ph type="sldNum" sz="quarter" idx="4"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="11000000" y="6400000"/><a:ext cx="800000" cy="300000"/></a:xfrm></p:spPr></p:sp>`
+        + `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="7" name="Straight Connector 6"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm flipV="1"><a:off x="762000" y="198312"/><a:ext cx="0" cy="914400"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="19050"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></a:ln></p:spPr></p:cxnSp>`
+        + styled('Rectangle 8', -472134, 6098786, 1231349, 287080, ' rot="5400000"') + styled('Rectangle 9', 0, 6629927, 1036320, 228073)
+        + `</p:spTree></p:cSld></p:sldMaster>`;
+      const gpsa = proposeBrand(writeZip({
+        'ppt/presentation.xml': `<p:presentation ${P}><p:sldMasterIdLst><p:sldMasterId id="1" r:id="rId1"/></p:sldMasterIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`,
+        'ppt/_rels/presentation.xml.rels': R(['rId1', 'slideMaster', 'slideMasters/slideMaster1.xml']),
+        'ppt/theme/theme1.xml': `<a:theme ${A} name="t"><a:themeElements><a:clrScheme name="x"><a:dk1><a:srgbClr val="000000"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="335B74"/></a:dk2><a:lt2><a:srgbClr val="DFE3E5"/></a:lt2>${['1CADE4', '2683C6', '27CED7', '42BA97', '3E8853', '62A39F'].map((c, i) => `<a:accent${i + 1}><a:srgbClr val="${c}"/></a:accent${i + 1}>`).join('')}</a:clrScheme></a:themeElements></a:theme>`,
+        'ppt/slideMasters/slideMaster1.xml': gpsaMaster,
+        'ppt/slideMasters/_rels/slideMaster1.xml.rels': R(['rId1', 'theme', '../theme/theme1.xml']),
+        'ppt/slideLayouts/slideLayout1.xml': `<p:sldLayout ${P} type="title"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="4" name="Slide Number"/><p:cNvSpPr/><p:nvPr><p:ph type="sldNum" sz="quarter" idx="4"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp></p:spTree></p:cSld></p:sldLayout>`,
+      }, { paths: true }));
+      const gDecor = val(gpsa, 'decor') || [];
+      ok(val(gpsa, 'title-mark') === 'rule' && !val(gpsa, 'footer-band') && gDecor.length === 1 && gDecor[0].place === 'corner-bl' && /^title-mark: rule$/m.test(gpsa.spec) && !/footer-band/.test(gpsa.spec),
+        'PowerPoint → brand (GPSA): the rule beside the master\'s title is `title-mark: rule`, the L painted by its style is one bottom-left corner drawing, page numbers alone give no footer rule', JSON.stringify({ tm: val(gpsa, 'title-mark'), fb: val(gpsa, 'footer-band'), decor: gDecor }));
       /* VYV3 (Nicolas, 2026-11-17): level 1 of the text is a bold magenta heading and the running text is level 3; the cover is a
          violet rectangle over a white page; the footer is the template's instruction; the master draws a shape; the face is Aptos. */
       const lvl = (i, attrs, clr, bu = '<a:buNone/>') => `<a:lvl${i}pPr>${bu}<a:defRPr ${attrs}><a:solidFill><a:schemeClr val="${clr}"/></a:solidFill></a:defRPr></a:lvl${i}pPr>`;

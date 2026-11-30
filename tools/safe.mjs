@@ -33,6 +33,8 @@ const ENUMS = {
   'section-number': ['small', 'large'],
   // the mark before a chapter's number (2026-11-19, SFIL: an arrow pointing at the title): a small block, or that arrow
   'section-mark': ['block', 'arrow'],
+  // a rule beside every title (2026-11-30, GPSA: a thin vertical bar in the accent, left of the title): none, or that rule
+  'title-mark': ['none', 'rule'],
   // the deck's last page (2026-11-18, a charter's « Conclusion » layout: its logo large in the middle, its address below)
   'end-page': ['none', 'logo'],
   // where the cover's picture goes (2026-11-18, a charter's cover photo on its right half)

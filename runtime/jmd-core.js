@@ -4,7 +4,7 @@
 globalThis.JMD = (function () {
   'use strict';
 
-  var VERSION = '1.63.0';
+  var VERSION = '1.64.0';
   var FORMAT_MAX = 3;
   /* What the words of a past format meant (spec/jmd.md § Versioning). A word that changes meaning moves the format up and
      leaves a step here: parse() brings a document up to the current meaning, step after step, so a deck written in an older
@@ -1957,6 +1957,7 @@ globalThis.JMD = (function () {
     if (b['title-color']) out.push('brand-title');
     if (b['cover-case'] === 'upper') out.push('brand-cover-upper');
     if (b['section-number'] === 'large') out.push('brand-secnum-large');
+    if (b['title-mark'] === 'rule') out.push('brand-title-rule'); // a rule beside every title (2026-11-30, GPSA)
     if (b['section-mark'] === 'arrow') out.push('brand-secmark-arrow'); // the chapter's mark drawn as the charter's arrow (2026-11-19, SFIL)
     return out;
   }
