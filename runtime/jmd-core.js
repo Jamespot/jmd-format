@@ -4,7 +4,7 @@
 globalThis.JMD = (function () {
   'use strict';
 
-  var VERSION = '1.64.2';
+  var VERSION = '1.64.3';
   var FORMAT_MAX = 3;
   /* What the words of a past format meant (spec/jmd.md § Versioning). A word that changes meaning moves the format up and
      leaves a step here: parse() brings a document up to the current meaning, step after step, so a deck written in an older
@@ -2131,7 +2131,7 @@ globalThis.JMD = (function () {
   // ctx.assets: what is resolvable (Node: files on disk; browser: what is embedded). Missing → error (Node) or warning (browser).
   function lint(doc, ctx) {
     var out = [];
-    function err(slide, block, rule, msg) { out.push({ level: 'error', slide: slide, block: block, rule: rule, message: msg }); }
+    function err(slide, block, rule, msg, form) { var f = { level: 'error', slide: slide, block: block, rule: rule, message: msg }; if (form) f.form = form; out.push(f); } // form: which shape of the rule this was, a word of ours, never the author's text (the journal counts it)
     function warn(slide, block, rule, msg) { out.push({ level: 'warning', slide: slide, block: block, rule: rule, message: msg }); }
     function info(slide, block, rule, msg) { out.push({ level: 'info', slide: slide, block: block, rule: rule, message: msg }); } // advice, never counted
 
@@ -2304,15 +2304,18 @@ globalThis.JMD = (function () {
       // a diagram, a chart and a kpi have a grammar of their own. A setting counts only with a value the format knows, so that
       // « Page: 12 » or « Notes : voir plus bas » stay ordinary sentences.
       var debris = function (t, line, isProse) {
+        var said = debrisOf(t, line, isProse); return said && { message: said[1], form: said[0] };
+      };
+      var debrisOf = function (t, line, isProse) {
         var where = 'line ' + line + ': `' + cut(t, 50) + '` is printed on the page';
-        if (/^(```|~~~)/.test(t)) return where + ' — the format has no code block: remove the fence, and write a block with `:::` or plain text';
-        if (/^\{[.#\w][^{}]*\}$/.test(t)) return where + ' — a modifier goes at the end of its image or its fence, `![caption](src){.right}`, `::: cards {.plain}`, never alone on a line';
-        if (/^!\[/.test(t) && t.search(INLINE_IMG) < 0) return where + ' — an image is written whole on one line: `![caption](src){.right}`';
+        if (/^(```|~~~)/.test(t)) return ['fence', where + ' — the format has no code block: remove the fence, and write a block with `:::` or plain text'];
+        if (/^\{[.#\w][^{}]*\}$/.test(t)) return ['modifier', where + ' — a modifier goes at the end of its image or its fence, `![caption](src){.right}`, `::: cards {.plain}`, never alone on a line'];
+        if (/^!\[/.test(t) && t.search(INLINE_IMG) < 0) return ['image', where + ' — an image is written whole on one line: `![caption](src){.right}`'];
         if (!isProse) return null;
         var set = /^(intent|bg|layout|page|notes):\s*(\S.*)$/i.exec(t), key = set && set[1].toLowerCase(), val = set && set[2].trim().toLowerCase();
         if (set && (key === 'intent' ? INTENTS.indexOf(val) >= 0 : key === 'bg' ? BGS.indexOf(val) >= 0 : key === 'layout' ? LAYOUTS.indexOf(val) >= 0 : key === 'page' ? val === 'yes' || val === 'no' : set[1] === 'notes'))
-          return where + ' — a slide\'s settings go above its title, between two `---` lines';
-        if (/^<\/?[a-z][^>]*>(.*<\/?[a-z][^>]*>)?$/i.test(t)) return where + ' — the format has no HTML: use **bold**, *italic*, or a block with `:::`';
+          return [key, where + ' — a slide\'s settings go above its title, between two `---` lines'];
+        if (/^<\/?[a-z][^>]*>(.*<\/?[a-z][^>]*>)?$/i.test(t)) return ['html', where + ' — the format has no HTML: use **bold**, *italic*, or a block with `:::`'];
         return null;
       };
       s.nodes.forEach(function (p) {
@@ -2320,7 +2323,7 @@ globalThis.JMD = (function () {
         if (p.type !== 'prose' && p.type !== 'lead' && p.type !== 'block') return;
         (p.type === 'lead' ? doc.lines.slice(p.map[0], p.map[1]) : p.lines).forEach(function (l, k) {
           var said = debris(l.trim(), p.map[0] + 1 + k + (p.type === 'block' ? 1 : 0), p.type !== 'block');
-          if (said) err(n, p.type === 'block' ? p.name : null, 'code-debris', said);
+          if (said) err(n, p.type === 'block' ? p.name : null, 'code-debris', said.message, said.form);
         });
       });
 
