@@ -23,6 +23,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const document_has_status = html => /id="status"/.test(html);
 const tmp = mkdtempSync(join(tmpdir(), 'james-jmd-'));
 let passed = 0, failed = 0;
+const PART = process.env.JMD_TEST_PART || '';
+if (PART && !['a', 'b'].includes(PART)) { console.log(`JMD_TEST_PART is a or b, not ${PART}`); process.exit(2); }
+const inPart = x => !PART || PART === x;
 function ok(cond, name, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}`); }
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
@@ -64,8 +67,13 @@ const cli = (args, expectOk = true) => {
 };
 
 try {
+  /* Two halves (2026-12-05), as mcp/test.mjs has had since 2026-11-11: the CI runs them on two machines at once, and the
+     public tree's run of this suite on two more. JMD_TEST_PART=a → sections 1 to 8b, b → 9 onwards; unset → everything, as
+     on a laptop. Each section opens and closes its own pages; what the second half reads from the first is declared here. */
+  let p; const tour = readFileSync(join(root, 'decks/samples/product-tour.jmd'), 'utf8');
+  if (inPart('a')) { // sections 1 to 8b
   console.log('\n1. Self-contained deck (four-blocks + a provoked overflow)');
-  let p = await open('file://' + DECK);
+  p = await open('file://' + DECK);
   await p.settle();
   ok(src !== fixed, 'fixture: two bullets appended to the compare slide');
   ok(await p.eval('document.querySelectorAll(".slide").length') === 4, 'renders 4 slides');
@@ -329,7 +337,6 @@ try {
   } else console.log('  · no mcp/doc in this tree: the release notes are the service\'s, not checked here');
 
   console.log('\n7. V1 blocks, images, links, assets');
-  const tour = readFileSync(join(root, 'decks/samples/product-tour.jmd'), 'utf8');
   execSync('node tools/build.mjs decks/samples/product-tour.jmd', BUILD); // brand from the deck's frontmatter
   p = await open('file://' + join(root, 'build/product-tour.james-jmd.html')); await p.settle();
   ok(await p.eval('document.querySelectorAll(".slide").length') === 12, 'product-tour renders 12 slides');
@@ -958,6 +965,8 @@ try {
     await p.close();
   }
 
+  } // part a
+  if (inPart('b')) { // sections 9 to 14 — not indented again, so that the history of each line stays readable
   console.log('\n9. ZIP reader and the .pptx importer');
   {
     const { readZip, writeZip } = await import('./zip.mjs');
@@ -2432,6 +2441,7 @@ try {
     ok(pct[1] < 11, 'metrics within the known 16/48 px eyebrow gap (decision 1)', cmp);
   } else console.log('\n  – no private reference deck / REFERENCE_PDF, pixel comparison skipped');
   if (!HOUSE) console.log('  – no house brand in this tree, the three type-calibrated assertions skipped (the two Garet faces, two click-to-edit gestures)');
+  } // part b
 } catch (e) {
   failed++; console.log('  ✗ crashed: ' + e.stack);
 } finally {
