@@ -45,6 +45,12 @@ function photoOf(p) {
   return { id: String(p.id), file: u.href, tags, photographer: clip(p.user, 80), page: /^https:\/\/pixabay\.com\//.test(String(p.pageURL || '')) ? String(p.pageURL) : '', width: +p.imageWidth || 0, height: +p.imageHeight || 0 };
 }
 
+/* What a stock photo says of itself, the same in the deck's credit line and in a search hit: who made it, where it comes from, and the
+   one licence every Pixabay photo is under (it asks no credit; we give one anyway). */
+export const stockCredit = who => who ? `Photo : ${who} / Pixabay` : 'Photo : Pixabay';
+export const STOCK_SOURCE = 'Pixabay';
+export const STOCK_LICENCE = Object.freeze({ name: 'Pixabay Content License', url: 'https://pixabay.com/service/license-summary/' });
+
 const searches = new Map(); // query → { at, photos }: Pixabay asks that a search be kept 24 h, and an agent asks the same words twice
 /** The best few stock photos for a query: [{ ref, bank, caption, tags, photographer, url, page, kind: 'photo', fit }]. Throws on a service error. */
 export async function searchStock(query, { orientation = 'landscape', limit = PER_QUERY } = {}) {
@@ -58,9 +64,13 @@ export async function searchStock(query, { orientation = 'landscape', limit = PE
     searches.set(id, { at: Date.now(), photos });
     if (searches.size > 500) searches.delete(searches.keys().next().value);
   }
+  /* `file` is the address Pixabay gave for the bytes: it answers for 24 hours from the search, which is as long as the search is kept —
+     for a program that downloads the photo now (Pixabay asks that a photo be copied, never linked to for good); `page` is the link that lasts. */
+  const until = new Date(searches.get(id).at + SEARCH_TTL).toISOString();
   return photos.slice(0, limit).map(p => ({
+    file: p.file, fileUntil: until, width: p.width || null, height: p.height || null,
     ref: `img:${STOCK_BANK}/${p.id}`, bank: STOCK_BANK, slug: p.id, caption: p.tags.join(', ') || q, tags: p.tags, photographer: p.photographer, page: p.page,
-    url: p.page || p.file, kind: 'photo', fit: p.width && p.height && p.height > p.width ? ['right'] : ['cover', 'right', 'wide'], status: 'stock',
+    url: p.page || p.file, source: STOCK_SOURCE, credit: stockCredit(p.photographer), licence: STOCK_LICENCE, kind: 'photo', fit: p.width && p.height && p.height > p.width ? ['right'] : ['cover', 'right', 'wide'], status: 'stock',
   }));
 }
 
@@ -80,7 +90,7 @@ export async function stockPhoto(id) {
   let got; try { got = await fetchAt(photo.file, FILE_MAX); } catch (e) { throw new Error(`photo ${id}: ${scrub(e.message).replace(/^\S+: /, '')}`); }
   const mime = sniff(got.body);
   if (mime !== 'image/jpeg' && mime !== 'image/png') throw new Error(`photo ${id} is not a JPEG or a PNG`);
-  const credit = photo.photographer ? `Photo : ${photo.photographer} / Pixabay` : 'Photo : Pixabay';
+  const credit = stockCredit(photo.photographer);
   try { mkdirSync(cacheDir(), { recursive: true }); writeFileSync(p + '.bin', got.body); writeFileSync(p + '.json', JSON.stringify({ id, credit, page: photo.page })); } catch { }
   return { mime, bytes: got.body, credit };
 }

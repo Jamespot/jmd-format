@@ -254,7 +254,7 @@ export async function searchImages(brandBanks, query, { kind = null, limit = 12 
       }
       if (subject.length ? !(found === subject.length || (subject.length >= 3 && strong && found === subject.length - 1)) : words.length && !score) continue;
       if (!words.length) score = 1;
-      hits.push({ ref: `img:${bank}/${e.slug}`, bank, slug: e.slug, caption: e.caption, tags: e.tags || [], kind: e.kind, fit: e.fit || [], status: e.status || 'approved', url: new URL(e.file, base).href, origin: e.origin, score });
+      hits.push({ ref: `img:${bank}/${e.slug}`, bank, slug: e.slug, caption: e.caption, tags: e.tags || [], kind: e.kind, fit: e.fit || [], status: e.status || 'approved', url: new URL(e.file, base).href, origin: e.origin, source: e.source, credit: e.credit, licence: e.licence || e.license, width: +e.width || null, height: +e.height || null, score });
     }
   }
   const errors = hits.filter(h => h.error), found = hits.filter(h => !h.error).sort((a, b) => b.score - a.score || a.slug.localeCompare(b.slug)).slice(0, limit);

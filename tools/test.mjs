@@ -381,6 +381,10 @@ try {
     ok(/<thead><tr><th[^>]*>Offer<\/th>/.test(th) && (th.match(/<tr/g) || []).length === 3, 'table: the row above |---| is the header, two body rows', th.slice(0, 300));
     ok(/<td class="is-right"[^>]*>1 240<\/td>/.test(th) && /<td class="is-center"[^>]*>ok<\/td>/.test(th) && /<td data-line[^>]*><strong>Starter<\/strong><\/td>/.test(th), 'table: a column of numbers aligns right by itself, `:-:` centers, a cell is inline Markdown');
     ok(/<tr class="is-hero">/.test(th) && /data-line="\d+" data-col="1"/.test(th), 'table: `{.hero}` puts a row forward; a cell carries the column the editor counts (a leading pipe is column 0)');
+    // Seen on staging (2026-12-05): a model writes the modifier before the closing pipe, and the cell printed « 111 600 € {.hero} »
+    const tin = JMD.render(one('::: table\n| Deal | Amount |\n|---|---|\n| Val d\'Oust | 111 600 € {.hero} |\n| Other {.hero} | 9 € |\n| Third | 5 € | {.hero} |\n| `{.hero}` | 1 € |\n:::\n'), {});
+    ok((tin.match(/<tr class="is-hero">/g) || []).length === 3 && (tin.match(/\{\.hero\}/g) || []).length === 1 && /<code>\{\.hero\}<\/code>/.test(tin) && /<td class="is-right"[^>]*>111 600 €<\/td>/.test(tin) && !/<td[^>]*><\/td>/.test(tin) && /--cols:2"/.test(tin),
+      'table: `{.hero}` inside the row, before its closing pipe or at the end of a cell, puts the row forward and is never printed; in backticks it stays text', tin.slice(0, 900));
     ok(!errs(tsrc).length && errs('::: table\n| a | b | c | d | e | f | g |\n|---|---|---|---|---|---|---|\n| 1 | 2 | 3 | 4 | 5 | 6 | 7 |\n:::\n', 'table-columns').length === 1, 'lint: a clean table; seven columns is `table-columns`');
     const rows = (n, cells = '| a | 1 |') => '::: table\n| Name | N |\n|---|--:|\n' + Array.from({ length: n }, (_, k) => cells.replace('a', 'r' + k) + (k === 9 ? ' {.hero}' : '')).join('\n') + '\n:::\n';
     ok(errs('::: table\n- not a row\n:::\n', 'table-rows').length === 1 && errs(rows(25), 'max-items').length === 1, 'lint: no row is `table-rows`; twenty-five rows is `max-items`');

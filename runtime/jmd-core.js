@@ -4,7 +4,7 @@
 globalThis.JMD = (function () {
   'use strict';
 
-  var VERSION = '1.65.0';
+  var VERSION = '1.66.0';
   var FORMAT_MAX = 3;
   /* What the words of a past format meant (spec/jmd.md § Versioning). A word that changes meaning moves the format up and
      leaves a step here: parse() brings a document up to the current meaning, step after step, so a deck written in an older
@@ -454,6 +454,15 @@ globalThis.JMD = (function () {
     var parts = l.trim().split(COLS).map(function (c) { return c.replace(/\\\|/g, '|').trim(); });
     var cells = parts.map(function (t, k) { return { text: t, col: k }; });
     if (/^\|/.test(l.trim())) cells.shift();
+    /* A modifier written inside the row — `| a | 12 {.hero} |`, before the closing pipe, which is where a model puts it — is the
+       row's too, and never printed (seen on staging, 2026-12-05: « 111 600 € {.hero} » in a cell). Only what has a modifier's
+       shape, at the end of a cell: `{x}` in a sentence and a modifier quoted in backticks stay text. */
+    cells = cells.filter(function (c) {
+      var m = /(^|\s)\{((?:\s*\.[\w-]+)+)\s*\}$/.exec(c.text);
+      if (!m) return true;
+      c.text = c.text.slice(0, m.index).trim(); attrs.classes = attrs.classes.concat(mods(m[2]).classes);
+      return !!c.text; // a cell that held the modifier alone was never a column
+    });
     if (/(^|[^\\])\|$/.test(l.trim()) && cells.length && !cells[cells.length - 1].text) cells.pop();
     return { cells: cells, attrs: attrs };
   }
