@@ -27,7 +27,7 @@ export const setUploadSource = fn => { uploadSource = typeof fn === 'function' ?
 const keptScope = new AsyncLocalStorage();
 export const withKept = (kept, fn) => keptScope.run(kept && typeof kept === 'object' ? kept : {}, fn);
 const KEPT_URI = /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/]+={0,2})$/;
-const KEPT_MAX = 2 * 1024 * 1024; // a box takes 2 MB per file: a copy bigger than that was never one of ours
+const KEPT_MAX = 3 * 1024 * 1024; // a box takes 3 MB per file (mcp/upload.mjs FILE_MAX): a copy bigger than that was never one of ours
 /** The `up:` pictures a built file carries, `{ 'up:<box>/<name>': data URI }`: read from its assets table, each key the strict
     reference form, each value a base64 image whose bytes are what it says. Anything else in the file is left where it is. */
 export function keptUploads(html) {
