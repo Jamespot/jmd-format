@@ -30,8 +30,17 @@ export function stockOn(brand) {
   return !(v !== undefined && /^(off|no|false|0)$/i.test(String(v).trim()));
 }
 
+/* LAB-44: Pixabay slow, or saying « too many requests » (100 a minute per key) right after a release, when every deck read
+   rebuilds its page and the photo cache is empty — the photo was lost to one bad second. A failure that may pass (a timeout,
+   HTTP 429 or 5xx, a dropped connection) is tried once more after a pause; a 400 (no such photo) or a refusal is not. */
+const PASSING = /timed out|HTTP (429|5\d\d)|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket hang up|host not found/i;
+const RETRY_MS = () => +(process.env.JMD_STOCK_RETRY_MS ?? 1500);
+async function twice(fn) {
+  try { return await fn(); }
+  catch (e) { if (!PASSING.test(String(e && e.message))) throw e; await new Promise(r => setTimeout(r, RETRY_MS())); return fn(); }
+}
 async function apiGet(params) {
-  let r; try { r = await fetchAt(`${api()}?key=${encodeURIComponent(key())}&${params}`, API_MAX); }
+  let r; try { r = await twice(() => fetchAt(`${api()}?key=${encodeURIComponent(key())}&${params}`, API_MAX)); }
   catch (e) { throw new Error(scrub(e.message).replace(/^\S+: /, '')); }
   try { return JSON.parse(r.text); } catch { throw new Error('the photo service answered something that is not JSON'); }
 }
@@ -87,7 +96,7 @@ export async function stockPhoto(id) {
   if (!hit) throw new Error(`no photo ${id} at Pixabay`);
   const photo = photoOf(hit);
   if (!photo || photo.id !== String(id)) throw new Error(`photo ${id}: the photo service gave no file on its image host`);
-  let got; try { got = await fetchAt(photo.file, FILE_MAX); } catch (e) { throw new Error(`photo ${id}: ${scrub(e.message).replace(/^\S+: /, '')}`); }
+  let got; try { got = await twice(() => fetchAt(photo.file, FILE_MAX)); } catch (e) { throw new Error(`photo ${id}: ${scrub(e.message).replace(/^\S+: /, '')}`); }
   const mime = sniff(got.body);
   if (mime !== 'image/jpeg' && mime !== 'image/png') throw new Error(`photo ${id} is not a JPEG or a PNG`);
   const credit = stockCredit(photo.photographer);

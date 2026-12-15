@@ -40,10 +40,28 @@ export function keptUploads(html) {
   return out;
 }
 export function keptOk(ref, uri) {
-  if (!UPLOAD_REF.test(ref) || typeof uri !== 'string') return false;
+  return UPLOAD_REF.test(ref) && keptBytesOk(uri);
+}
+/* LAB-44 (2026-12-15): a stock photo, a bank image or an image by URL can fail to come back too — Pixabay slow or saying
+   « too many requests » right after a release, when the photo cache (a local folder) is empty and every deck read asks again.
+   A page rebuilt then lost its photos without a word. So every image a stored deck already carries is kept the same way as a
+   dropped file: when fetching it again fails, the bytes the deck's own page holds are used, and the answer says so. */
+const KEPT_REF = ref => UPLOAD_REF.test(ref) || REF.test(ref) || /^https?:\/\/\S{1,2000}$/.test(ref);
+function keptBytesOk(uri) {
+  if (typeof uri !== 'string') return false;
   const u = KEPT_URI.exec(uri); if (!u) return false;
   const bytes = Buffer.from(u[2], 'base64');
   return bytes.length > 0 && bytes.length <= KEPT_MAX && sniff(bytes) === u[1];
+}
+/** Every picture a built file carries — dropped, bank, stock or by URL — `{ ref: data URI }`, read and checked as keptUploads does. */
+export function keptImages(html) {
+  const out = {};
+  const m = /<script type="application\/json" id="assets">([\s\S]*?)<\/script>/.exec(Buffer.isBuffer(html) ? html.toString('utf8') : String(html || ''));
+  if (!m) return out;
+  let table; try { table = JSON.parse(m[1]); } catch { return out; }
+  if (!table || typeof table !== 'object' || Array.isArray(table)) return out;
+  for (const [ref, uri] of Object.entries(table)) if (KEPT_REF(ref) && keptBytesOk(uri)) out[ref] = uri;
+  return out;
 }
 const INDEX_TTL = 10 * 60 * 1000, FILE_MAX = 2 * 1024 * 1024, INDEX_MAX = 4 * 1024 * 1024, DECK_MAX = 20 * 1024 * 1024;
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', gif: 'image/gif' };
@@ -148,6 +166,17 @@ export async function resolveImages(refs, brandBanks, { stock = false } = {}) {
   let bankBytes = 0; // the bank images of one deck, together: 20 MB, as the files beside a deck (tools/build.mjs ASSET_LIMIT)
   const wanted = [...new Set(refs.map(r => r.src).filter(s => /^(img:|up:|https?:\/\/)/.test(s)))];
   const indexes = {};
+  /* A fetch that failed (not a decision: a withdrawn image, stock turned off, an unknown slug stay refused): the copy the
+     deck's own page holds, if it has one (withKept), with a warning; else the refusal, which the linter makes an error. */
+  const orKept = (src, why) => {
+    const kept = (keptScope.getStore() || {})[src];
+    if (KEPT_REF(src) && keptBytesOk(kept)) {
+      assets[src] = kept;
+      warnings.push({ ref: src, rule: 'image-kept', message: `${src} could not be fetched now (${why}): the copy the deck already held is used` });
+      return;
+    }
+    refused[src] = why;
+  };
   for (const src of wanted) {
     if (/^up:/.test(src)) { // a dropped file: under the uploads folder or nowhere — the reference form is strict, no path can be built from it
       const m = UPLOAD_REF.exec(src), dir = uploadsDir();
@@ -164,7 +193,7 @@ export async function resolveImages(refs, brandBanks, { stock = false } = {}) {
       let bytes = cached(src, 0), mime = bytes && sniff(bytes);
       if (!bytes) {
         try { const got = await fetchBytes(src, FILE_MAX); mime = sniff(got.bytes); if (!mime) throw new Error(`not an image (${got.type || 'no content type'})`); bytes = got.bytes; store(src, bytes); }
-        catch (err) { refused[src] = `image by URL: ${err.message.replace(src + ': ', '')}`; continue; }
+        catch (err) { orKept(src, `image by URL: ${err.message.replace(src + ': ', '')}`); continue; }
       }
       assets[src] = `data:${mime};base64,${bytes.toString('base64')}`;
       continue;
@@ -174,7 +203,7 @@ export async function resolveImages(refs, brandBanks, { stock = false } = {}) {
     const [, bank, slug] = m;
     if (bank === STOCK_BANK) { // a stock photo (tools/stock.mjs): by its id, from the cache or Pixabay, judged by its bytes, embedded
       if (!stock) { refused[src] = 'stock photos are off for this brand (images: stock: off) — pick an image of its banks, or leave the slide without one'; continue; }
-      let got; try { got = await stockPhoto(slug); } catch (e) { refused[src] = `stock photo ${slug}: ${e.message}`; continue; }
+      let got; try { got = await stockPhoto(slug); } catch (e) { orKept(src, `stock photo ${slug}: ${e.message}`); continue; }
       if ((bankBytes += got.bytes.length) > DECK_MAX) { refused[src] = `the deck's bank images weigh more than ${DECK_MAX >> 20} MB together, the limit`; continue; }
       assets[src] = `data:${got.mime};base64,${got.bytes.toString('base64')}`; credits[src] = got.credit;
       continue;
@@ -182,7 +211,7 @@ export async function resolveImages(refs, brandBanks, { stock = false } = {}) {
     if (!Object.keys(brandBanks).length) { refused[src] = 'no image bank declared by this brand (images: in its brand.yaml)'; continue; }
     if (!brandBanks[bank]) { refused[src] = `unknown bank "${bank}": this brand declares ${Object.keys(brandBanks).join(', ')}`; continue; }
     const base = brandBanks[bank];
-    try { indexes[bank] ||= await loadIndex(base); } catch (e) { refused[src] = `bank "${bank}" unreachable: ${e.message}`; continue; }
+    try { indexes[bank] ||= await loadIndex(base); } catch (e) { orKept(src, `bank "${bank}" unreachable: ${e.message}`); continue; }
     const e = indexes[bank].find(x => x.slug === slug);
     if (!e) { refused[src] = `no image "${slug}" in bank "${bank}" — search it (jmd_image_search) and pin a slug the bank has`; continue; }
     /* Retired: hidden from search, still built — an old deck rebuilt must find its picture (decision 5, both kinds of bank).
@@ -194,7 +223,7 @@ export async function resolveImages(refs, brandBanks, { stock = false } = {}) {
     if (lid) { // a bank kept here: the row said which file, the store gives its bytes, and they are judged again before they are embedded
       let got = null; try { got = e.file ? await local.file(lid, e.file) : null; } catch { got = null; }
       const lmime = got && sniff(got.bytes);
-      if (!got) { refused[src] = `"${slug}": its file is not in bank "${bank}"`; continue; }
+      if (!got) { orKept(src, `"${slug}": its file is not in bank "${bank}"`); continue; }
       if (!LOCAL_TYPES.has(lmime)) { refused[src] = `"${slug}": not a PNG, a JPEG or an SVG`; continue; }
       if (got.bytes.length > FILE_MAX) { refused[src] = `"${slug}": more than ${FILE_MAX >> 20} MB`; continue; }
       if ((bankBytes += got.bytes.length) > DECK_MAX) { refused[src] = `the deck's bank images weigh more than ${DECK_MAX >> 20} MB together, the limit`; continue; }
@@ -208,7 +237,7 @@ export async function resolveImages(refs, brandBanks, { stock = false } = {}) {
     let bytes = cached(url, 0);
     if (!bytes) {
       try { const got = await fetchBytes(url, FILE_MAX); if (!sniff(got.bytes)) throw new Error(`${e.file} is not an image (${got.type || 'no content type'})`); bytes = got.bytes; store(url, bytes); }
-      catch (err) { refused[src] = `"${slug}": ${err.message}`; continue; }
+      catch (err) { orKept(src, `"${slug}": ${err.message}`); continue; }
     }
     if ((bankBytes += bytes.length) > DECK_MAX) { refused[src] = `the deck's bank images weigh more than ${DECK_MAX >> 20} MB together, the limit`; continue; }
     assets[src] = `data:${mime};base64,${bytes.toString('base64')}`;
