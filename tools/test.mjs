@@ -273,13 +273,14 @@ try {
       await p.close();
     }
     hosted.close();
-    ok(JSON.stringify(seen['/deck/AAAAAAAAAAAAAAAA']) === '["Page","PDF /deck/AAAAAAAAAAAAAAAA/deck.pdf","PowerPoint /deck/AAAAAAAAAAAAAAAA/deck.pptx","Images /deck/AAAAAAAAAAAAAAAA/images.zip"]', 'on /deck/<id>: the PDF is a file the server draws (not a print dialog), PowerPoint and images too', JSON.stringify(seen['/deck/AAAAAAAAAAAAAAAA']));
+    const atOrigin = l => JSON.stringify((l || []).map(x => x.replace(/url=http%3A%2F%2F127\.0\.0\.1%3A\d+%2F/, 'url=ORIGIN%2F'))); // the suite's port moves
+    ok(atOrigin(seen['/deck/AAAAAAAAAAAAAAAA']) === '["Share https://www.linkedin.com/sharing/share-offsite/?url=ORIGIN%2Fdeck%2FAAAAAAAAAAAAAAAA","Page","PDF /deck/AAAAAAAAAAAAAAAA/deck.pdf","PowerPoint /deck/AAAAAAAAAAAAAAAA/deck.pptx","Images /deck/AAAAAAAAAAAAAAAA/images.zip"]', 'on /deck/<id>: Share on LinkedIn (the read address), then the PDF is a file the server draws (not a print dialog), PowerPoint and images too', JSON.stringify(seen['/deck/AAAAAAAAAAAAAAAA']));
     ok(JSON.stringify(seen.keys) === '["/deck/AAAAAAAAAAAAAAAA/deck.pptx?t=*","/deck/AAAAAAAAAAAAAAAA/images.zip?t=*"]', 'D then X: the PowerPoint; D then I: the images — no mouse, each link with the token the page waits on', JSON.stringify(seen.keys));
     /* The seconds a server draws a PowerPoint looked like a bug (2026-10-07): a strip says what is drawn and counts, then the
        outcome the server's cookie carries — the cookie read once and dropped. */
     ok(/^Drawing the PowerPoint · \d s$/.test(seen.drawing || '') && /^Ready — the PowerPoint is in your downloads\|is-open is-done\|false$/.test(seen.ready) && /^The server is drawing other files — try again in a few seconds\|is-open is-err$/.test(seen.busy), 'while the server draws: "Drawing the PowerPoint · n s" and a bar; then "Ready", or the reason in words (busy)', JSON.stringify([seen.drawing, seen.ready, seen.busy]));
     ok(seen['/deck/AAAAAAAAAAAAAAAA/v/3'].includes('PowerPoint /deck/AAAAAAAAAAAAAAAA/v/3/deck.pptx') && seen['/deck/AAAAAAAAAAAAAAAA/edit/abcdefghijklmnopqrstuv/'].includes('PowerPoint /deck/AAAAAAAAAAAAAAAA/deck.pptx'), 'a published version exports itself; the edit page exports the deck as stored — never a URL with the edit key in it');
-    ok(JSON.stringify(seen['/d/BBBBBBBBBBBBBBBB/fixed.james-jmd.html']) === '["Page","PDF"]' && JSON.stringify(seen['/deck/WWWWWWWWWWWWWWWW']) === '["Page","PDF /deck/WWWWWWWWWWWWWWWW/deck.pdf","Images /deck/WWWWWWWWWWWWWWWW/images.zip"]', 'a 24-hour link offers what the browser makes alone; a Webpage has no PowerPoint', JSON.stringify([seen['/d/BBBBBBBBBBBBBBBB/fixed.james-jmd.html'], seen['/deck/WWWWWWWWWWWWWWWW']]));
+    ok(JSON.stringify(seen['/d/BBBBBBBBBBBBBBBB/fixed.james-jmd.html']) === '["Page","PDF"]' && atOrigin(seen['/deck/WWWWWWWWWWWWWWWW']) === '["Share https://www.linkedin.com/sharing/share-offsite/?url=ORIGIN%2Fdeck%2FWWWWWWWWWWWWWWWW","Page","PDF /deck/WWWWWWWWWWWWWWWW/deck.pdf","Images /deck/WWWWWWWWWWWWWWWW/images.zip"]', 'a 24-hour link offers what the browser makes alone (no LinkedIn: it is no deck online); a Webpage has no PowerPoint', JSON.stringify([seen['/d/BBBBBBBBBBBBBBBB/fixed.james-jmd.html'], seen['/deck/WWWWWWWWWWWWWWWW']]));
   }
 
   console.log('\n5. Linter on a broken deck');

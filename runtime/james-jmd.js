@@ -48,7 +48,7 @@
       headerClean: '✓ the header is clean', slideClean: function (n) { return '✓ slide ' + n + ' is clean'; }, unknownBlock: 'unknown block — ',
       cycleLayout: 'cycle the layout: ', cycleBg: 'cycle the slide background', saved: function (f) { return '✓ saved ' + f; }, jmdFile: 'jmd presentation',
       pdfWaits: 'The PDF waits for the errors below — they would print as they look.',
-      shareOrDl: 'Share or download', dl: 'Download', jp: 'Share in Jamespot', jpAbout: 'publish it in a group of your platform, as a link to this deck — never its edit link',
+      shareOrDl: 'Share or download', dl: 'Download', li: 'Share on LinkedIn', liAbout: 'opens LinkedIn with the link to read this presentation and its cover; you write the post and publish it', jp: 'Share in Jamespot', jpAbout: 'publish it in a group of your platform, as a link to this deck — never its edit link',
       page: 'Page · .html', pageAbout: function (v) { return 'the deck in one file — opens in any browser, offline, and keeps its source · runtime ' + v; },
       pageAttached: function (jp) { return ' · attached in Jamespot or a mail, it has to be downloaded before it opens: to show the deck, share its link' + (jp ? ' — J' : ''); },
       home: 'Online · link', homeAbout: function (h) { return 'this deck has its page on ' + h + ': open it there to share its link — in Jamespot or a mail, a link opens where an .html file has to be downloaded first'; },
@@ -73,7 +73,7 @@
       headerClean: '✓ l’en-tête est propre', slideClean: function (n) { return '✓ la slide ' + n + ' est propre'; }, unknownBlock: 'bloc inconnu — ',
       cycleLayout: 'changer de layout : ', cycleBg: 'changer le fond de la slide', saved: function (f) { return '✓ ' + f + ' enregistré'; }, jmdFile: 'présentation jmd',
       pdfWaits: 'Le PDF attend que les erreurs ci-dessous soient corrigées : elles s’imprimeraient telles quelles.',
-      shareOrDl: 'Partager ou télécharger', dl: 'Télécharger', jp: 'Partager dans Jamespot', jpAbout: 'la publier dans un groupe de votre plateforme, en lien vers ce deck — jamais son lien de modification',
+      shareOrDl: 'Partager ou télécharger', dl: 'Télécharger', li: 'Partager sur LinkedIn', liAbout: 'ouvre LinkedIn avec le lien de lecture de cette présentation et sa couverture ; vous écrivez le post et le publiez', jp: 'Partager dans Jamespot', jpAbout: 'la publier dans un groupe de votre plateforme, en lien vers ce deck — jamais son lien de modification',
       page: 'Page · .html', pageAbout: function (v) { return 'le deck en un fichier — s’ouvre dans tout navigateur, hors ligne, et garde sa source · moteur ' + v; },
       pageAttached: function (jp) { return ' · joint dans Jamespot ou un mail, il faut le télécharger pour l’ouvrir : pour montrer le deck, partagez son lien' + (jp ? ' — J' : ''); },
       home: 'En ligne · lien', homeAbout: function (h) { return 'ce deck a sa page sur ' + h + ' : ouvrez-la pour partager son lien — dans Jamespot ou un mail, un lien s’ouvre, un fichier .html doit d’abord être téléchargé'; },
@@ -757,8 +757,13 @@
          only for the deck's owner, signed in, where Jamespot answers — so a file, a stranger or a 24-hour link never sees it.
          The page may not post (its CSP), so it is a link, to a new tab: the round trip to Jamespot leaves the deck open. */
       var jp = document.getElementById('dl-jamespot'), jpHref = jp && /^\/home\/share\?id=[A-Za-z0-9_-]{16}$/.test(jp.getAttribute('href')) ? jp.getAttribute('href') : '';
-      document.getElementById('dl-lbl').textContent = jpHref || (homeUrl && !at) ? UI.shareOrDl : UI.dl;
+      /* Share on LinkedIn (2026-12-15, Alain): any reader of a deck online, as the link it already holds — the read address of
+         the deck (never its edit link, never a version), handed to LinkedIn's own share page in a new tab. A link, not a call:
+         the CSP does not move. The preview (title, cover) comes from the page the server serves (withMeta, mcp/chrome.mjs). */
+      var readAt = at && at.split('/v/')[0], liHref = readAt ? 'https://www.linkedin.com/sharing/share-offsite/?url=' + encodeURIComponent(location.origin + readAt) : '';
+      document.getElementById('dl-lbl').textContent = jpHref || liHref || (homeUrl && !at) ? UI.shareOrDl : UI.dl;
       dlList.innerHTML = (jpHref ? item('a', 'href="' + jpHref + '" target="_blank" rel="noopener" data-share-jamespot', UI.jp, UI.jpAbout, 'J') : '')
+        + (liHref ? item('a', 'href="' + esc(liHref) + '" target="_blank" rel="noopener noreferrer" data-share-linkedin', UI.li, UI.liAbout, 'K') : '')
         + (homeUrl && !at ? item('a', 'href="' + esc(homeUrl) + '" target="_blank" rel="noopener" data-home', UI.home, UI.homeAbout(esc(homeUrl.split('/')[2])), 'L') : '')
         + item('button', 'type="button" data-dl="html"', UI.page, UI.pageAbout(RUNTIME_VERSION) + (at ? UI.pageAttached(!!jpHref) : ''), 'S')
         + (at ? item('a', 'href="' + at + '/deck.pdf" download', 'PDF · .pdf', UI.pdfServer, 'P')
