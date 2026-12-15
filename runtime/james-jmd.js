@@ -949,5 +949,40 @@
   else openEl.classList.add('is-open');
   fit();
 
+  /* The page follows its deck (LAB-45, 2026-12-15 — Damien: « quand Claude modifie les slides je dois rafraîchir la page, c'est
+     pas live »). The page served on /deck/<id> names where to ask (data-live) and the version it shows (data-rev); while it
+     is seen, it asks — every 5 s for ten minutes after it opened or last changed, every 30 s after — and when the deck has
+     changed it reloads on the same slide (the address carries #n). While presenting full screen it waits for the end of
+     full screen: a slide never jumps under a speaker. Only from that very address, served over http(s): a downloaded file,
+     a version, the editor or a copy on a disk never ask anything. Same origin only: the CSP's connect-src 'self'. */
+  (function follow() {
+    var path = embedded && embedded.dataset.live, rev = embedded && embedded.dataset.rev;
+    var m = path && /^\/deck\/([A-Za-z0-9_-]{16})\/rev$/.exec(path);
+    if (!m || !rev || !/^https?:$/.test(location.protocol) || location.pathname !== '/deck/' + m[1] || !window.fetch) return;
+    var since = Date.now(), timer = null, waiting = false;
+    function later() {
+      clearTimeout(timer);
+      if (waiting || document.visibilityState === 'hidden') return;
+      timer = setTimeout(ask, Date.now() - since < 600000 ? 5000 : 30000);
+    }
+    function ask() {
+      fetch(path, { cache: 'no-store', credentials: 'omit' })
+        .then(function (r) { return r.status === 404 ? null : r.ok ? r.json() : {}; })
+        .then(function (j) {
+          if (j === null) return; // the deck is gone or archived: nothing more to follow
+          if (j && typeof j.rev === 'string' && j.rev !== rev) {
+            if (document.fullscreenElement) { waiting = true; return; }
+            location.reload(); return;
+          }
+          later();
+        })
+        .catch(later);
+    }
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') clearTimeout(timer); else ask(); });
+    document.addEventListener('fullscreenchange', function () { if (waiting && !document.fullscreenElement) location.reload(); });
+    window.jamesJmdFollow = { ask: ask }; // the suite asks at once instead of waiting 5 s
+    later();
+  })();
+
   window.jamesJmd = { version: RUNTIME_VERSION, lang: UI_LANG, fit: fit, editTarget: setEditTarget, setTitle: setTitle, parse: parse, lint: lint, render: render, load: load, show: show, next: next, prev: prev, motion: setMotion, edit: toggleEdit, applyEdit: editorApply, beginInline: beginInline, endInline: endInline, editorFill: editorFill, editSrc: editSrc, editTitle: editTitle, state: state };
 })();
