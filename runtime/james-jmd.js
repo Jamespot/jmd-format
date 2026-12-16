@@ -908,6 +908,12 @@
     swiped = Date.now(); // the click that may follow the touch must not turn the page a second time
   }, { passive: true });
   var swiped = 0;
+  /* The click that brings the window back (Damien, LAB-46, 2026-12-16): you were in another window, you come back to the deck with
+     a click, and that click turned the page. A browser hands the page the very click that gave it focus; a deck should not
+     take it for "next". A press within a moment of the window's focus, before or after it, is that click: it only wakes. */
+  var focusedAt = 0, pressedAt = 0, waking = false;
+  window.addEventListener('focus', function () { focusedAt = Date.now(); if (focusedAt - pressedAt < 300) waking = true; });
+  document.addEventListener('pointerdown', function () { pressedAt = Date.now(); waking = pressedAt - focusedAt < 300; }, true);
   // the phone turned: the deck is drawn again in what that position calls for, on the same screen
   if (PHONE && PHONE.addEventListener) PHONE.addEventListener('change', function () { if (state.doc && !state.editing && reflows(state.doc) !== state.reflowed) load(state.src, state.name); });
   document.addEventListener('click', function (e) {
@@ -915,6 +921,7 @@
     if (state.editing) { if (inlinePressed) { inlinePressed = false; return; } if (inline_ && !e.target.closest('.is-inline')) endInline(true); return; } // in edit mode, clicks edit; they don't navigate
     if (isDoc()) return; // a Doc scrolls; a click on it is a click
     if (Date.now() - swiped < 500) return;
+    if (waking) { waking = false; return; } // the click that gave the window focus wakes the deck, it does not turn the page
     if (e.clientX < window.innerWidth * 0.25) prev(); else next();
   });
   // Doc: the page under the top of the window is the current one (the counter, the notes, the editor follow the scroll)

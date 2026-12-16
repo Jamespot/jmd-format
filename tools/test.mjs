@@ -798,6 +798,19 @@ try {
     steadyEval();
     await moving.close();
     ok(/destroyed|navigated/.test(unasked) && !unasked.includes('location.reload'), 'without the suites asking, an eval is not run again and its error carries no source');
+    // the click that brings the window back from another one wakes the deck, it does not turn the page (Damien, LAB-46)
+    const desk = await browser.page('file://' + join(root, 'build/james-jmd.html'), { network: false });
+    await desk.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false }); await desk.settle(400);
+    await desk.eval('jamesJmd.load(' + JSON.stringify(readFileSync(join(root, 'decks/samples/team-update.jmd'), 'utf8')) + ', "team-update.jmd"); jamesJmd.show(0); true'); await desk.settle(300);
+    const press = async () => { for (const type of ['mousePressed', 'mouseReleased']) await desk.send('Input.dispatchMouseEvent', { type, x: 900, y: 360, button: 'left', clickCount: 1 }); await desk.settle(150); return desk.eval('jamesJmd.state.i'); };
+    const woken = await press(); await desk.settle(400); // a fresh window takes its focus on that very first click: it only wakes
+    const firstClick = await press();
+    await desk.eval('window.dispatchEvent(new FocusEvent("focus")); true');
+    const back = await press();
+    await desk.settle(400);
+    const after = await press();
+    await desk.close();
+    ok(firstClick === woken + 1 && back === firstClick && after === back + 1, 'a click turns the page, but not the one that gives the window focus back; the next one does (' + [woken, firstClick, back, after].join(' ') + ')');
     // a phone held upright: the Slide deck is drawn as a Story, one screen at a time; turned sideways, the slides again
     const phone = await browser.page('file://' + join(root, 'build/james-jmd.html'), { network: false });
     await phone.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
