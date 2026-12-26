@@ -68,7 +68,7 @@ You are not filling slides, you are choosing the shape that says what the conten
 | 2–4 numbers that matter | `metrics` (the one that matters most gets `{.hero}`) |
 | a dashboard, a cockpit, a scorecard: 2–4 indicators, each with its figure, a few details, a small chart and a one-line message | `kpi` (one card per indicator; a mood emoji at the start of its title if asked; never a chart drawn in characters or emoji squares) |
 | rows × columns of figures or facts: a price list, a comparison of offers, results by team | `table` (the row that matters gets `{.hero}`) |
-| a series over time, a ranking, a share of a whole — five numbers or more, or numbers to compare at a glance | `chart`: `{.bar}` a few periods or categories, `{.line}` a trend over many points, `{.hbar}` a ranking with long labels, `{.pie}` the parts of one whole (≤ 6) |
+| a series over time, a ranking, a share of a whole — five numbers or more, or numbers to compare at a glance | `chart`: `{.bar}` a few periods or categories, `{.line}` a trend over many points, `{.hbar}` a ranking with long labels, `{.pie}` the parts of one whole (≤ 6); add `{.stacked}` to `{.bar}` or `{.hbar}` when each bar is a sum of its series (two teams, two products adding up) |
 | steps, dates, a sequence, a process | `timeline` (`{.chevrons}` for a process, `{.now}` on where we are) |
 | a project plan, a roadmap: phases that each carry a list (workshops, deliverables) | `timeline` in phases: `### date — title` + `-` details under each, `{.now}` on the heading — one block, not a timeline stacked over cards |
 | a process that branches: a decision, a loop back, who talks to whom | `diagram` — a Mermaid `flowchart LR` (or `TD`), the step that matters `{.hero}` |
@@ -119,7 +119,7 @@ series: 2025 | 2026
 ```
 
 - `table`: Markdown pipes. The row above `|---|` is the header; `--:` aligns a column right (a column of numbers does it by itself). A cell is inline text: bold, a link, never a block, never an image. A long list (13–24 rows, ≤ 3 columns) folds in two by itself, equal halves, the header repeated, `{.hero}` lighting its row alone: write it as one table.
-- `chart`: one item per bar, point or slice — `- label | value`. **The value is a number alone** (`1 150`, `3,5`, `42`): the unit goes once in `unit:`, never in the values. Several values on a line are several series, named by `series: A | B`. `{.hero}` on the item that carries the point. The type goes on the block: `{.bar}` (default), `{.hbar}`, `{.line}`, `{.pie}`. The chart is drawn and animated by the theme — no color, no axis, no size to write.
+- `chart`: one item per bar, point or slice — `- label | value`. **The value is a number alone** (`1 150`, `3,5`, `42`): the unit goes once in `unit:`, never in the values. Several values on a line are several series, named by `series: A | B`, side by side — or piled into one bar whose total is drawn on top with `{.bar .stacked}` (or `{.hbar .stacked}`), when the bar is the sum of its parts. `{.hero}` on the item that carries the point. The type goes on the block: `{.bar}` (default), `{.hbar}`, `{.line}`, `{.pie}`. The chart is drawn and animated by the theme — no color, no axis, no size to write.
 
 ### Indicators: `kpi`
 

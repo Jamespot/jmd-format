@@ -442,6 +442,11 @@ a.cta{display:inline-flex;align-items:center;gap:8px;height:56px;padding:0 28px;
 :is(.slide--white,.slide--wash,.slide--lavender,.slide--butter,.slide--intent) .chart-slice{stroke:var(--brand-card,#fff)}
 .chart:has(.chart-slice.is-hero) .chart-slice:not(.is-hero){opacity:.5}
 .chart-value{fill:var(--c-text);font-family:var(--font-display);font-weight:800}
+/* a stacked bar (1.69.0): its segments' values are written on their own colour, in white or ink as that colour asks — the
+   lightness is read from the series colour itself (50 in LCH, where white and ink give the same contrast), so a brand's
+   `chart-colors` never leave a value unreadable; a quiet bar keeps its segments' colours, faded */
+.chart-seg-value{font-family:var(--font-display);font-weight:800;fill:#fff;fill:lch(from var(--c) calc((50 - l) * 100) 0 0)}
+.chart-stack.is-quiet{opacity:.42}.chart-seg-value.is-quiet{fill:var(--c-text)}
 .chart-label{fill:var(--c-soft);font-weight:600}
 .chart-tick{fill:var(--c-soft)}
 .chart-total{fill:var(--c-text);font-family:var(--font-display);font-weight:900;letter-spacing:-.03em}
@@ -614,7 +619,7 @@ body:not(.motion-none):not(.is-editing) .slide.is-active .chart-bar{transform-bo
 body:not(.motion-none):not(.is-editing) .slide.is-active .chart-bar.is-neg{transform-origin:50% 0}
 body:not(.motion-none):not(.is-editing) .slide.is-active .chart--hbar .chart-bar{transform-origin:0 50%;animation-name:jc-grow-x}
 body:not(.motion-none):not(.is-editing) .slide.is-active .chart--hbar .chart-bar.is-neg{transform-origin:100% 50%}
-body:not(.motion-none):not(.is-editing) .slide.is-active .chart-value{animation:jc-land .45s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(620ms + var(--k,0) * 75ms)}
+body:not(.motion-none):not(.is-editing) .slide.is-active :is(.chart-value,.chart-seg-value){animation:jc-land .45s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(620ms + var(--k,0) * 75ms)}
 body:not(.motion-none):not(.is-editing) .slide.is-active .chart-line{stroke-dasharray:1;animation:jc-draw 1.2s linear both;animation-delay:calc(250ms + var(--k,0) * 220ms)} /* linear: the dots below land as the line reaches them */
 body:not(.motion-none):not(.is-editing) .slide.is-active .chart-area{animation:jc-fade .9s ease both;animation-delay:900ms}
 body:not(.motion-none):not(.is-editing) .slide.is-active .chart-dot{transform-box:fill-box;transform-origin:center;animation:jc-pop .45s cubic-bezier(.2,.8,.3,1.2) both;animation-delay:calc(250ms + var(--k,0) * 100ms)}

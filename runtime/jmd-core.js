@@ -4,7 +4,7 @@
 globalThis.JMD = (function () {
   'use strict';
 
-  var VERSION = '1.68.1';
+  var VERSION = '1.69.0';
   var FORMAT_MAX = 3;
   /* What the words of a past format meant (spec/jmd.md § Versioning). A word that changes meaning moves the format up and
      leaves a step here: parse() brings a document up to the current meaning, step after step, so a deck written in an older
@@ -505,7 +505,9 @@ globalThis.JMD = (function () {
     });
     var n = its.reduce(function (m, it) { return Math.max(m, it.values.length); }, 0);
     var series = opts.series ? opts.series.split(COLS).map(function (s) { return s.trim(); }).filter(Boolean) : [];
-    return { type: chartType(b), items: its, n: n, series: series, unit: opts.unit || '' };
+    var type = chartType(b);
+    // `{.stacked}` (1.69.0, the S15E01 deck): on bars, the series are piled in one bar per item, in the order of `series:`
+    return { type: type, items: its, n: n, series: series, unit: opts.unit || '', stacked: has(b.attrs, 'stacked') && (type === 'bar' || type === 'hbar') && n > 1 };
   }
   function fmt(v, dec) { // a value drawn on the chart: at most two decimals, the thousands spaced, the decimal mark of the deck's language
     var r = Math.round(v * 100) / 100, s = String(Math.abs(r)).split('.');
@@ -541,6 +543,8 @@ globalThis.JMD = (function () {
     out.push(defs);
     function fill(s) { return ' fill="url(#' + id + 'g' + (s + 1) + ')"'; }
     var vals = []; its.forEach(function (it) { it.values.slice(0, S).forEach(function (v) { if (v != null) vals.push(v); }); });
+    // stacked, the scale is the piles': what is above zero adds up, what is below too
+    if (c.stacked) { vals = []; its.forEach(function (it) { var p = 0, q = 0; it.values.slice(0, S).forEach(function (v) { if (v > 0) p += v; else if (v < 0) q += v; }); vals.push(p, q); }); }
     var hi = vals.length ? Math.max.apply(null, vals) : 1, lo = vals.length ? Math.min.apply(null, vals) : 0;
     var unit = c.unit ? '\u00A0' + c.unit : '';
     function lbl(v) { return esc(fmt(v, c.dec) + unit); }
@@ -564,12 +568,38 @@ globalThis.JMD = (function () {
     var span = Math.max(hi, 0) - Math.min(lo, 0) || 1, step = niceStep(span);
     var max = c.type === 'line' ? Math.ceil(Math.max(hi, 0) / step) * step || step : Math.max(hi, 0), min = c.type === 'line' ? Math.floor(Math.min(lo, 0) / step) * step : Math.min(lo, 0);
     if (max === min) max = min + 1;
+    // one stacked bar: its segments from the axis outwards, in the order of the series, clipped together into one rounded bar;
+    // a segment says its value inside when it has room for it, the bar says its total at its end (with the unit, once)
+    function stack(it, k, along, x0w, thick) { // along(v) = the position of the value v on the value axis
+      var pos = 0, neg = 0, segs = [], tot = 0;
+      it.values.slice(0, S).forEach(function (v, s) { if (!v) return; var a = v > 0 ? pos : neg; if (v > 0) pos += v; else neg += v; tot += v; segs.push({ s: s, v: v, a: a, b: a + v }); });
+      if (!segs.length) return;
+      var horiz = c.type === 'hbar', cid = id + 'k' + k, lo_ = along(neg), hi_ = along(pos);
+      var box = function (p, q) { var m = Math.min(p, q), d = Math.max(Math.abs(q - p), 1); return horiz ? { x: m, y: x0w, w: d, h: thick } : { x: x0w, y: m, w: thick, h: d }; };
+      var all = box(lo_, hi_), r = f1(Math.min(8, thick / 4));
+      out.push('<clipPath id="' + cid + '"><rect x="' + f1(all.x) + '" y="' + f1(all.y) + '" width="' + f1(all.w) + '" height="' + f1(all.h) + '" rx="' + r + '"/></clipPath>');
+      var g = ['<g class="chart-bar chart-stack' + (it.hero ? ' is-hero' : anyHero ? ' is-quiet' : '') + (pos <= 0 ? ' is-neg' : '') + '"' + k_(k) + ' clip-path="url(#' + cid + ')">'], says = [];
+      segs.forEach(function (q, j) {
+        var pa = along(q.a), pb = along(q.b), gap = j && segs[j - 1].v * q.v > 0 ? 2 : 0; // a hairline between two segments of one side
+        if (gap) pa += (pb > pa ? gap : -gap);
+        var bx = box(pa, pb);
+        g.push('<rect class="chart-seg chart-s' + (q.s + 1) + '"' + fill(q.s) + ' x="' + f1(bx.x) + '" y="' + f1(bx.y) + '" width="' + f1(bx.w) + '" height="' + f1(bx.h) + '"/>');
+        var t = esc(fmt(q.v, c.dec)), tw = t.length * (fs - 1) * 0.6 + 10;
+        if ((horiz ? bx.w : bx.h) >= (horiz ? tw : fs + 8) && (horiz ? bx.h >= fs + 4 : bx.w >= tw)) says.push('<text class="chart-seg-value chart-s' + (q.s + 1) + (!it.hero && anyHero ? ' is-quiet' : '') + '"' + k_(k) + ' x="' + f1(bx.x + bx.w / 2) + '" y="' + f1(bx.y + bx.h / 2) + '" text-anchor="middle" dominant-baseline="central" font-size="' + (fs - 1) + '">' + t + '</text>');
+      });
+      out.push(g.join('') + '</g>' + says.join(''));
+      var up = pos > 0, end = up ? hi_ : lo_;
+      out.push(horiz
+        ? '<text class="chart-value"' + k_(k) + ' x="' + f1(up ? end + 8 : end - 8) + '" y="' + f1(x0w + thick / 2) + '" text-anchor="' + (up ? 'start' : 'end') + '" dominant-baseline="central" font-size="' + fs + '">' + lbl(tot) + '</text>'
+        : '<text class="chart-value"' + k_(k) + ' x="' + f1(x0w + thick / 2) + '" y="' + f1(up ? end - 9 : end + 18) + '" text-anchor="middle" font-size="' + (fs + 2) + '">' + lbl(tot) + '</text>');
+    }
     if (c.type === 'hbar') {
       var lw = Math.min(W * 0.32, 260), vw = 90, rowH = (H - 8) / Math.max(its.length, 1), bh = Math.min(rowH * 0.62, 44) / S;
       var x0 = lw + (W - lw - vw) * (-min / (max - min)), scale = (W - lw - vw) / (max - min);
       its.forEach(function (it, k) {
         var y = 4 + k * rowH + (rowH - bh * S) / 2;
         out.push('<text class="chart-label" x="' + f1(lw - 12) + '" y="' + f1(4 + k * rowH + rowH / 2) + '" text-anchor="end" dominant-baseline="central" font-size="' + fs + '">' + esc(cut(it.label, Math.floor(lw / (fs * 0.55)))) + '</text>');
+        if (c.stacked) { var th = Math.min(rowH * 0.62, 44); return stack(it, k, function (v) { return x0 + v * scale; }, 4 + k * rowH + (rowH - th) / 2, th); }
         it.values.slice(0, S).forEach(function (v, s) {
           if (v == null) return;
           var xa = Math.min(x0, x0 + v * scale), w = Math.abs(v * scale), yy = y + s * bh;
@@ -594,7 +624,10 @@ globalThis.JMD = (function () {
         if (k !== its.length - 1 && every > 1 && its.length - 1 - k < every) return; // never two labels side by side at the end
         out.push('<text class="chart-label" x="' + f1(left + slot * (k + 0.5)) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="' + fs + '">' + esc(cut(it.label, every > 1 ? longest : maxCh)) + '</text>');
       });
-      if (c.type === 'bar') {
+      if (c.type === 'bar' && c.stacked) {
+        var sw = Math.min(slot * 0.62, 150);
+        its.forEach(function (it, k) { stack(it, k, y, left + slot * k + (slot - sw) / 2, sw); });
+      } else if (c.type === 'bar') {
         var gw = Math.min(slot * 0.7, 120 * S), bw = gw / S;
         its.forEach(function (it, k) {
           it.values.slice(0, S).forEach(function (v, s) {
@@ -1609,7 +1642,7 @@ globalThis.JMD = (function () {
             return '<li class="chart-key chart-c' + (k % 6 + 1) + (it.hero ? ' is-hero' : '') + '"><i></i><span class="k"' + src(it.line, 0) + '>' + inline(it.label) + '</span><span class="p">' + Math.round(Math.max(0, v) / tot * 100) + '\u00A0%</span></li>';
           }).join('') + '</ul>';
         })() : '';
-        return '<figure class="chart chart--' + c.type + '" style="--chart-h:' + box.h + 'px">' + chartLegend(c) +
+        return '<figure class="chart chart--' + c.type + (c.stacked ? ' chart--stacked' : '') + '" style="--chart-h:' + box.h + 'px">' + chartLegend(c) +
           '<div class="chart-plot">' + chartSvg(c, box, 'jc-' + (ctx ? (ctx.charts = (ctx.charts || 0) + 1) : 1) + '-') + keys + '</div>' + chartText(c) + '</figure>';
       }
     },
@@ -2124,7 +2157,7 @@ globalThis.JMD = (function () {
     { name: 'pills', hint: '- word · 8 max', snippet: '::: pills\n- One\n- Two\n- Three\n:::' },
     { name: 'logos', hint: '- ![Name](file) · 40 max', snippet: '::: logos\n- ![Acme](assets/logo-acme.svg)\n- ![Globex](assets/logo-globex.svg)\n:::' },
     { name: 'table', hint: '| a | b | rows · the row above |---|---| is the header · |--:| aligns right · 12 rows, 6 columns · 13–24 rows of ≤ 3 columns fold in two · {.split} · {.hero} on a row', snippet: '::: table\n| Offer | Users | Price |\n|---|---|---|\n| Starter | 10 | 5 € |\n| Pro | 100 | 9 € | {.hero}\n:::' },
-    { name: 'chart', hint: '- label | value · {.bar} {.hbar} {.line} {.pie} on the block · unit: € · series: A | B for two columns of values · {.hero} on an item', snippet: '::: chart {.bar}\nunit: k€\n- Q1 | 120\n- Q2 | 180\n- Q3 | 240 {.hero}\n:::' },
+    { name: 'chart', hint: '- label | value · {.bar} {.hbar} {.line} {.pie} on the block · unit: € · series: A | B for two columns of values · {.stacked} piles them in one bar · {.hero} on an item', snippet: '::: chart {.bar}\nunit: k€\n- Q1 | 120\n- Q2 | 180\n- Q3 | 240 {.hero}\n:::' },
     { name: 'kpi', hint: '### title, then the figure: value | label | delta · ≤ 3 - details · one visual line: stack: cells: dots: bars: hbars: funnel: trend: with label = value | … · unit: target: series: · > message · {.ok} {.warn} {.error} on the title for its status · 4 max', snippet: '::: kpi\n### Engagement\n4,3 / 5 | satisfaction\n- 28 answers out of 68\nstack: Rated 5 = 12 | Rated 4 = 12 | Rated 3 = 4\n> Expectations: shared rituals.\n\n### Pipeline\n179 k€ | in October\nbars: J = 902 | F = 361 | M = 437 | A = 179 {.partial}\nunit: k€\ntarget: 400–550\n> Steady leads, smaller deals.\n:::' },
     { name: 'diagram', hint: 'Mermaid: flowchart LR or TD, then A[Step] --> B{Choice} lines · -->|label| · -.-> dotted · A[Text]{.hero} · or a list with a form: {.tree} (indent) {.cycle} {.radial} {.pyramid} {.funnel} {.steps} {.venn} {.target} {.matrix} · center: x: y:', snippet: '::: diagram\nflowchart LR\n  A[Request] --> B{Approved?}\n  B -->|Yes| C[Publish]{.hero}\n  B -->|No| D[Revise]\n  D -.-> A\n:::' },
     { name: 'image', hint: '![alt](file){.right} beside the text · {.cover} decoration · {.wide} alone under the title: a screen, whole', snippet: '![](assets/image.png){.right}' },
@@ -2282,7 +2315,11 @@ globalThis.JMD = (function () {
               else if (c.type === 'pie' && it.values[k] < 0) err(n, b.name, 'chart-value', 'a pie slice cannot be negative (' + it.label + '): use a bar chart');
             });
           });
-          b.attrs.classes.forEach(function (m) { if (['right', 'donut'].indexOf(m) < 0 && CHART_TYPES.indexOf(m) < 0) warn(n, b.name, 'chart-type', '`{.' + m + '}` is not a chart type: ' + CHART_TYPES.join(', ') + ' (bar when none)'); });
+          if (has(b.attrs, 'stacked')) {
+            if (c.type !== 'bar' && c.type !== 'hbar') warn(n, b.name, 'chart-stacked', '`{.stacked}` piles the bars of a `{.bar}` or `{.hbar}` chart: a ' + c.type + ' chart ignores it');
+            else if (c.n < 2) warn(n, b.name, 'chart-stacked', '`{.stacked}` needs two series or more to pile up: `series: A | B` and two values a line (`- 2026 | 5,5 | 2,2`)');
+          }
+          b.attrs.classes.forEach(function (m) { if (['right', 'donut', 'stacked'].indexOf(m) < 0 && CHART_TYPES.indexOf(m) < 0) warn(n, b.name, 'chart-type', '`{.' + m + '}` is not a chart type: ' + CHART_TYPES.join(', ') + ' (bar when none)'); });
         }
         if (b.name === 'kpi') kpis(b).forEach(function (c) {
           var who = '`' + (c.title || 'a card') + '`';

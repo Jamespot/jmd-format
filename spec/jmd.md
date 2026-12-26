@@ -230,7 +230,18 @@ One item per bar, point or slice: **label | value**, and one more value per extr
 | `line` | a trend over many points; ticks on the left, one area under a single series | 24 |
 | `pie` (`donut`) | the parts of one whole, with their shares listed beside | 6, one series |
 
-The runtime draws it as SVG in the brand's colors (series: accent, deep, secondary, highlight), at the size of the layout (a Story screen, a Doc page, the right column of `{.right}`), with the decimal mark of `lang:`. It **arrives with motion** — bars grow from the axis, the line draws itself, the donut opens, the values land last — following the deck's motion mode; never in a Doc, a webpage, print, the editor, or for reduced motion. The numbers are also in the page as text (a hidden table), for a screen reader or a copy. Errors: no item (`chart-items`), a value that is not a number (`chart-value`), too many items for the type (`max-items`), more than 4 series or more than one on a pie (`chart-series`), a negative slice; an unknown `{.type}` is a warning.
+**`{.stacked}`** next to `{.bar}` or `{.hbar}` (since 1.69.0) piles the series in one bar per item instead of setting them side by side: each bar is a sum, its parts from the axis outwards in the order of `series:` (the first one at the base), its **total** at its end with the unit, each part's value written inside it when it has room (number alone, in white or ink as the part's colour asks), the series named in the legend, `{.hero}` on an item putting its whole bar forward. A negative part goes the other way from the axis and counts in the total. Same maxima (12 bars, 8 horizontal, 4 series), values numbers alone. `{.stacked}` with one series, or on a line or a pie, is the warning `chart-stacked` and draws nothing piled.
+
+```markdown
+::: chart {.bar .stacked}
+unit: M€
+series: Jamespot | Alinto
+- 2025 | 5,46 | 2,2
+- 2026 | 5,49 | 2,2 {.hero}
+:::
+```
+
+The runtime draws it as SVG in the brand's colors (series: accent, deep, secondary, highlight), at the size of the layout (a Story screen, a Doc page, the right column of `{.right}`), with the decimal mark of `lang:`. It **arrives with motion** — bars grow from the axis, the line draws itself, the donut opens, the values land last — following the deck's motion mode; never in a Doc, a webpage, print, the editor, or for reduced motion. The numbers are also in the page as text (a hidden table), for a screen reader or a copy. Errors: no item (`chart-items`), a value that is not a number (`chart-value`), too many items for the type (`max-items`), more than 4 series or more than one on a pie (`chart-series`), a negative slice; an unknown `{.type}` is a warning, and so is `{.stacked}` with one series or off bars (`chart-stacked`).
 
 ### `kpi` — the cockpit card: a figure, its details, one small visual, a message — up to 4 (1.39.0)
 ```markdown
