@@ -68,7 +68,14 @@ You are not filling slides, you are choosing the shape that says what the conten
 | 2–4 numbers that matter | `metrics` (the one that matters most gets `{.hero}`) |
 | a dashboard, a cockpit, a scorecard: 2–4 indicators, each with its figure, a few details, a small chart and a one-line message | `kpi` (one card per indicator; a mood emoji at the start of its title if asked; never a chart drawn in characters or emoji squares) |
 | rows × columns of figures or facts: a price list, a comparison of offers, results by team | `table` (the row that matters gets `{.hero}`) |
-| a series over time, a ranking, a share of a whole — five numbers or more, or numbers to compare at a glance | `chart`: `{.bar}` a few periods or categories, `{.line}` a trend over many points, `{.hbar}` a ranking with long labels, `{.pie}` the parts of one whole (≤ 6); add `{.stacked}` to `{.bar}` or `{.hbar}` when each bar is a sum of its series (two teams, two products adding up) |
+| *(the linter warns `monotony` on a third data slide in a row in the same form, or when bars are more than half of them: vary with the rows below)* | |
+| the top three of a ranking: competitors, best sellers, most used | `chart {.podium}` — the ranking in order, best first; the next ones go on a line under it |
+| a cost against a gain, spent against earned, two weights | `chart {.balance}` — two lines, the heavier pan goes down |
+| done against a target: a budget kept, a goal reached (1–3 of them) | `chart {.gauge}` — `target:` marks the dial |
+| one number then and now: a year against the last | `chart {.versus}` — the before, then the after; the change is written over the arrow |
+| tiers by size, few big and many small: customers by size, a population | `diagram {.pyramid}` — the few at the top |
+| a headcount, seats, units counted one by one | `kpi` with `dots:` — one dot per unit, coloured by group |
+| a series over time, a ranking, a share of a whole — five numbers or more, or numbers to compare at a glance | `chart`: `{.bar}` a few periods or categories, `{.line}` a trend over many points, `{.hbar}` a ranking with long labels, `{.podium}` the top three of a ranking (best first, the next ones on a line under it), `{.pie}` the parts of one whole (≤ 6); add `{.stacked}` to `{.bar}` or `{.hbar}` when each bar is a sum of its series (two teams, two products adding up) |
 | steps, dates, a sequence, a process | `timeline` (`{.chevrons}` for a process, `{.now}` on where we are) |
 | a project plan, a roadmap: phases that each carry a list (workshops, deliverables) | `timeline` in phases: `### date — title` + `-` details under each, `{.now}` on the heading — one block, not a timeline stacked over cards |
 | a process that branches: a decision, a loop back, who talks to whom | `diagram` — a Mermaid `flowchart LR` (or `TD`), the step that matters `{.hero}` |

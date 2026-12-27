@@ -4,7 +4,7 @@
 globalThis.JMD = (function () {
   'use strict';
 
-  var VERSION = '1.70.0';
+  var VERSION = '1.71.0';
   var FORMAT_MAX = 3;
   /* What the words of a past format meant (spec/jmd.md § Versioning). A word that changes meaning moves the format up and
      leaves a step here: parse() brings a document up to the current meaning, step after step, so a deck written in an older
@@ -492,14 +492,15 @@ globalThis.JMD = (function () {
     return isFinite(v) ? v : null;
   }
 
-  var CHART_TYPES = ['bar', 'hbar', 'line', 'pie'];
-  var CHART_MAX = { bar: 12, hbar: 8, line: 24, pie: 6 };
+  var CHART_TYPES = ['bar', 'hbar', 'line', 'pie', 'podium', 'balance', 'gauge', 'versus'];
+  var CHART_ONE = ['pie', 'podium', 'balance', 'gauge', 'versus']; // one value per item: the metaphors and the pie
+  var CHART_MAX = { bar: 12, hbar: 8, line: 24, pie: 6, podium: 8, balance: 2, gauge: 3, versus: 2 };
   var SERIES_MAX = 4;
   function chartType(b) { for (var i = 0; i < b.attrs.classes.length; i++) { var c = b.attrs.classes[i] === 'donut' ? 'pie' : b.attrs.classes[i]; if (CHART_TYPES.indexOf(c) >= 0) return c; } return 'bar'; }
   // `- label | value | value…` items; `series: A | B` names the columns, `unit: k€` follows every value
   function chart(b) {
     var opts = {};
-    b.lines.forEach(function (l) { var m = /^\s*(series|unit)\s*:\s*(.*)$/i.exec(l); if (m) opts[m[1].toLowerCase()] = m[2].trim(); });
+    b.lines.forEach(function (l) { var m = /^\s*(series|unit|target|max)\s*:\s*(.*)$/i.exec(l); if (m) opts[m[1].toLowerCase()] = m[2].trim(); });
     var its = items(b).map(function (it) {
       return { label: it.cols[0] || '', raw: it.cols.slice(1), values: it.cols.slice(1).map(num), hero: has(it.attrs, 'hero'), line: it.line };
     });
@@ -510,7 +511,7 @@ globalThis.JMD = (function () {
     /* A unit in words (« clients », « PR par ETP et par mois ») is said once, over the chart, not after every value and tick
        (LAB-68): repeated it overlapped the labels and pushed the ticks off the left edge. A symbol (%, €, k€, ETP) stays on the value. */
     var u = opts.unit || '', wordUnit = type !== 'pie' && (/\s/.test(u) || u.replace(/[^A-Za-z\u00C0-\u024F]/g, '').length > 4);
-    return { type: type, items: its, n: n, series: series, unit: u, wordUnit: wordUnit, stacked: has(b.attrs, 'stacked') && (type === 'bar' || type === 'hbar') && n > 1 };
+    return { type: type, items: its, n: n, series: series, unit: u, wordUnit: wordUnit, target: opts.target != null ? num(opts.target) : null, max: opts.max != null ? num(opts.max) : null, stacked: has(b.attrs, 'stacked') && (type === 'bar' || type === 'hbar') && n > 1 };
   }
   function fmt(v, dec) { // a value drawn on the chart: at most two decimals, the thousands spaced, the decimal mark of the deck's language
     var r = Math.round(v * 100) / 100, s = String(Math.abs(r)).split('.');
@@ -567,6 +568,88 @@ globalThis.JMD = (function () {
       var hero = its.filter(function (it) { return it.hero; })[0];
       var center = hero ? '<text class="chart-total"' + k_(its.length) + ' x="' + f1(cx) + '" y="' + f1(cy) + '" text-anchor="middle" dominant-baseline="central" font-size="' + Math.round(r0 * 0.46) + '">' + Math.round(Math.max(0, hero.values[0] || 0) / tot * 100) + '\u00A0%</text>' : '';
       return '<svg class="chart-svg" viewBox="0 0 ' + f1(2 * R + 8) + ' ' + H + '" width="' + f1(2 * R + 8) + '" height="' + H + '" style="--cx:' + f1(cx) + 'px;--cy:' + f1(cy) + 'px" role="img" aria-hidden="true">' + out.join('') + center + '</svg>';
+    }
+    /* The podium (LAB-71, the S15E01 deck): a ranking written in order, the first three on steps — the first in the middle and
+       highest, the second on its left, the third on its right — each with its name and value over it and its rank on it. The
+       steps have the heights of a podium, not of the values: 24, 20 and 17 would make three steps alike, and the values are
+       written. The ones after the third go on a line under it (the block's render). */
+    if (c.type === 'podium') {
+      var top3 = its.slice(0, 3), sw = Math.min(W / 3 - 8, 240), gap = 6, T = 104, h1 = H - T;
+      var heights = [h1, Math.round(h1 * 0.7), Math.round(h1 * 0.5)], place = [1, 0, 2]; // rank → column
+      var x0p = W / 2 - (3 * sw + 2 * gap) / 2, maxC = Math.max(6, Math.floor(sw / (fs * 0.62)));
+      [2, 1, 0].forEach(function (r, order) { // the third rises first, the first last
+        var it = top3[r]; if (!it) return;
+        var x = x0p + place[r] * (sw + gap), hgt = heights[r], yt = H - hgt, rr = 14, v = it.values[0];
+        out.push('<path class="chart-bar chart-podium-step chart-s1' + (r === 0 ? ' is-hero' : ' is-quiet') + '"' + k_(order) + (r === 0 ? fill(0) : '') +
+          ' d="M' + f1(x) + ' ' + H + 'V' + f1(yt + rr) + 'Q' + f1(x) + ' ' + f1(yt) + ' ' + f1(x + rr) + ' ' + f1(yt) + 'H' + f1(x + sw - rr) + 'Q' + f1(x + sw) + ' ' + f1(yt) + ' ' + f1(x + sw) + ' ' + f1(yt + rr) + 'V' + H + 'Z"/>');
+        out.push('<text class="chart-podium-rank' + (r === 0 ? ' is-hero' : '') + '"' + k_(order) + ' x="' + f1(x + sw / 2) + '" y="' + f1(yt + 56) + '" text-anchor="middle" font-size="48">' + (r + 1) + '</text>');
+        if (v != null) out.push('<text class="chart-value"' + k_(order) + ' x="' + f1(x + sw / 2) + '" y="' + f1(yt - 14) + '" text-anchor="middle" font-size="' + (r === 0 ? 34 : 28) + '">' + lbl(v) + '</text>');
+        out.push('<text class="chart-podium-name"' + k_(order) + ' x="' + f1(x + sw / 2) + '" y="' + f1(yt - (r === 0 ? 58 : 52)) + '" text-anchor="middle" font-size="' + (fs + 4) + '">' + esc(cut(it.label, maxC)) + '</text>');
+      });
+      return '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-hidden="true">' + out.join('') + '</svg>';
+    }
+    /* The balance (LAB-72, « 112 € dépensés pour 100 € gagnés »): two items on the two pans of a scale, the heavier one down —
+       the beam tilts with the ratio, never more than 14° — its name under its pan, its value on it. The heavier pan is lit. */
+    if (c.type === 'balance') {
+      var A = its[0] || { label: '', values: [0] }, B = its[1] || { label: '', values: [0] };
+      var va = Math.max(0, A.values[0] || 0), vb = Math.max(0, B.values[0] || 0), mx = Math.max(va, vb) || 1;
+      var th = Math.max(-14, Math.min(14, (va - vb) / mx * 70)) * Math.PI / 180, L = Math.min(W * 0.62, 640), cxb = W / 2, py = 54, drop = 86;
+      var ends = [[cxb - L / 2 * Math.cos(th), py + L / 2 * Math.sin(th)], [cxb + L / 2 * Math.cos(th), py - L / 2 * Math.sin(th)]];
+      out.push('<path class="chart-balance-post" d="M' + f1(cxb - 5) + ' ' + py + 'H' + f1(cxb + 5) + 'V' + (H - 22) + 'H' + f1(cxb - 5) + 'Z"/>');
+      out.push('<path class="chart-balance-post" d="M' + f1(cxb - 70) + ' ' + H + 'Q' + f1(cxb) + ' ' + (H - 40) + ' ' + f1(cxb + 70) + ' ' + H + 'Z"/>');
+      out.push('<line class="chart-balance-beam" x1="' + f1(ends[0][0]) + '" y1="' + f1(ends[0][1]) + '" x2="' + f1(ends[1][0]) + '" y2="' + f1(ends[1][1]) + '"/>');
+      out.push('<circle class="chart-balance-pivot" cx="' + f1(cxb) + '" cy="' + py + '" r="11"/>');
+      [A, B].forEach(function (it, k) {
+        var e = ends[k], v = k ? vb : va, heavy = v === mx && va !== vb, pw = 170, yb = e[1] + drop;
+        out.push('<path class="chart-balance-string" d="M' + f1(e[0]) + ' ' + f1(e[1]) + 'L' + f1(e[0] - pw / 2 + 8) + ' ' + f1(yb) + 'M' + f1(e[0]) + ' ' + f1(e[1]) + 'L' + f1(e[0] + pw / 2 - 8) + ' ' + f1(yb) + '"/>');
+        out.push('<path class="chart-bar chart-balance-pan chart-s1' + (heavy ? ' is-hero' : ' is-quiet') + '"' + k_(k) + (heavy ? fill(0) : '') + ' d="M' + f1(e[0] - pw / 2) + ' ' + f1(yb) + 'H' + f1(e[0] + pw / 2) + 'Q' + f1(e[0] + pw / 2 - 10) + ' ' + f1(yb + 34) + ' ' + f1(e[0]) + ' ' + f1(yb + 34) + 'Q' + f1(e[0] - pw / 2 + 10) + ' ' + f1(yb + 34) + ' ' + f1(e[0] - pw / 2) + ' ' + f1(yb) + 'Z"/>');
+        if (it.values[0] != null) out.push('<text class="chart-value"' + k_(k) + ' x="' + f1(e[0]) + '" y="' + f1(yb - 12) + '" text-anchor="middle" font-size="' + (heavy ? 40 : 34) + '">' + lbl(it.values[0]) + '</text>');
+        out.push('<text class="chart-podium-name"' + k_(k) + ' x="' + f1(e[0]) + '" y="' + f1(yb + 64) + '" text-anchor="middle" font-size="' + (fs + 4) + '">' + esc(cut(it.label, 28)) + '</text>');
+      });
+      return '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-hidden="true">' + out.join('') + '</svg>';
+    }
+    /* The gauge (LAB-73, « 97 % du cap tenu »): a dial per item, one to three side by side, its arc filled to the value, the value
+       large in its middle and the name under it. `target:` marks the arc; the dial ends at `max:`, else at 100 for a share in
+       %, else a round step above the value and the target. */
+    if (c.type === 'gauge') {
+      var ng = Math.max(1, its.length), slotg = W / ng, rg = Math.min(slotg / 2 - 34, H - 74), swg = Math.max(18, rg * 0.2), cyg = H - 46;
+      var tg = c.target, ctxt = /^fr/i.test(c.lang || '') ? 'cible' : 'target';
+      function at(cx, f, rr) { var a = Math.PI - Math.max(0, Math.min(1, f)) * Math.PI; return [cx + rr * Math.cos(a), cyg - rr * Math.sin(a)]; }
+      function arc(cx, f0, f1_) { var p0 = at(cx, f0, rg), p1 = at(cx, f1_, rg); return 'M' + f1(p0[0]) + ' ' + f1(p0[1]) + 'A' + f1(rg) + ' ' + f1(rg) + ' 0 0 1 ' + f1(p1[0]) + ' ' + f1(p1[1]); }
+      // one scale for the dials of a block, or 103 % would look emptier than 97 %: a share in % ends at 100 (or at the largest
+      // value past it), anything else at a round step above the largest value and the target
+      var vmax = Math.max.apply(null, its.map(function (it) { return it.values[0] || 0; }).concat([tg || 0, 0])), gtop = c.max;
+      if (!gtop) { if (c.unit === '%') gtop = Math.max(100, vmax); else { var t0 = vmax * 1.15 || 1, st = niceStep(t0); gtop = Math.ceil(t0 / st) * st; } }
+      its.forEach(function (it, k) {
+        var v = it.values[0] || 0, cx = slotg * (k + 0.5), top = gtop;
+        out.push('<path class="chart-gauge-track" stroke-width="' + f1(swg) + '" d="' + arc(cx, 0, 1) + '"/>');
+        if (v > 0) out.push('<path class="chart-gauge-arc' + (it.hero || !anyHero ? ' is-hero' : '') + '"' + k_(k) + ' pathLength="1" stroke-width="' + f1(swg) + '" d="' + arc(cx, 0, v / top) + '"/>');
+        if (tg != null) {
+          var ft = Math.min(1, tg / top), q0 = at(cx, ft, rg - swg / 2 - 8), q1 = at(cx, ft, rg + swg / 2 + 8), ql = at(cx, ft, rg + swg / 2 + 20);
+          out.push('<line class="chart-gauge-target" x1="' + f1(q0[0]) + '" y1="' + f1(q0[1]) + '" x2="' + f1(q1[0]) + '" y2="' + f1(q1[1]) + '"/>');
+          // near an end of the dial the mark's words go under it, never beside it into the next dial
+          var low = ft > 0.85 || ft < 0.15, lx = low ? at(cx, ft, rg)[0] : ql[0], ly = low ? cyg + swg / 2 + 26 : ql[1] - 4;
+          out.push('<text class="chart-label" x="' + f1(lx) + '" y="' + f1(ly) + '" text-anchor="middle" font-size="' + (fs - 2) + '">' + ctxt + ' ' + lbl(tg) + '</text>');
+        }
+        out.push('<text class="chart-total"' + k_(k) + ' x="' + f1(cx) + '" y="' + f1(cyg - 8) + '" text-anchor="middle" font-size="' + Math.round(Math.min(rg * 0.42, 76)) + '">' + lbl(v) + '</text>');
+        out.push('<text class="chart-podium-name" x="' + f1(cx) + '" y="' + f1(cyg + 34) + '" text-anchor="middle" font-size="' + (fs + 4) + '">' + esc(cut(it.label, Math.max(8, Math.floor(slotg / (fs * 0.62))))) + '</text>');
+      });
+      return '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-hidden="true">' + out.join('') + '</svg>';
+    }
+    /* Before → after (LAB-74, « 3 100 jours contre 3 560 »): the first item small and quiet, an arrow, the second large; over the
+       arrow the change — the difference with its sign, and the change in % (in points when the unit is already %). */
+    if (c.type === 'versus') {
+      var P = its[0] || { label: '', values: [0] }, Q = its[1] || { label: '', values: [0] }, pv = P.values[0] || 0, qv = Q.values[0] || 0, d = qv - pv;
+      var xl = W / 2 - 290, xr = W / 2 + 270, ym = H / 2 + 14, sign = d > 0 ? '+' : d < 0 ? '\u2212' : '±';
+      var pts_ = /^fr/i.test(c.lang || '') ? '\u00A0pts' : '\u00A0pts';
+      var delta = sign + esc(fmt(Math.abs(d), c.dec)) + (c.unit === '%' ? pts_ : unit ? esc(unit) : '') + (c.unit !== '%' && pv ? ' · ' + sign + Math.round(Math.abs(d) / Math.abs(pv) * 100) + '\u00A0%' : '');
+      out.push('<text class="chart-value chart-versus-before"' + k_(0) + ' x="' + f1(xl) + '" y="' + f1(ym) + '" text-anchor="middle" font-size="64">' + lbl(pv) + '</text>');
+      out.push('<text class="chart-podium-name chart-versus-before"' + k_(0) + ' x="' + f1(xl) + '" y="' + f1(ym + 46) + '" text-anchor="middle" font-size="' + (fs + 4) + '">' + esc(cut(P.label, 24)) + '</text>');
+      out.push('<path class="chart-versus-arrow"' + k_(1) + ' d="M' + f1(W / 2 - 130) + ' ' + f1(ym - 22) + 'H' + f1(W / 2 + 96) + 'M' + f1(W / 2 + 80) + ' ' + f1(ym - 38) + 'L' + f1(W / 2 + 100) + ' ' + f1(ym - 22) + 'L' + f1(W / 2 + 80) + ' ' + f1(ym - 6) + '"/>');
+      out.push('<text class="chart-value chart-versus-delta"' + k_(1) + ' x="' + f1(W / 2 - 16) + '" y="' + f1(ym - 44) + '" text-anchor="middle" font-size="26">' + delta + '</text>');
+      out.push('<text class="chart-total chart-versus-after"' + k_(2) + ' x="' + f1(xr) + '" y="' + f1(ym + 6) + '" text-anchor="middle" font-size="104">' + lbl(qv) + '</text>');
+      out.push('<text class="chart-podium-name"' + k_(2) + ' x="' + f1(xr) + '" y="' + f1(ym + 46) + '" text-anchor="middle" font-size="' + (fs + 4) + '">' + esc(cut(Q.label, 24)) + '</text>');
+      return '<svg class="chart-svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-hidden="true">' + out.join('') + '</svg>';
     }
     // bars say their value: the tallest one touches the top. A line reads against its ticks: the top tick sits just above it
     var span = Math.max(hi, 0) - Math.min(lo, 0) || 1, step = niceStep(span);
@@ -1638,7 +1721,10 @@ globalThis.JMD = (function () {
       count: function (b) { return items(b).length; },
       render: function (b, ctx) {
         var c = chart(b), box = chartBox(ctx, has(b.attrs, 'right'));
-        c.dec = /^(fr|de|es|it|pt|nl|pl|ru|sv|da|fi|nb|nn|no|cs|tr)\b/i.test((ctx && ctx.lang) || '') ? ',' : '.';
+        if (c.type === 'podium') box = { w: box.w, h: Math.max(220, box.h - 72 - (c.items.length > 3 ? 40 : 0)) };
+        if (c.type === 'balance' || c.type === 'gauge') box = { w: box.w, h: Math.max(240, box.h - 40) };
+        if (c.type === 'versus') box = { w: box.w, h: Math.min(box.h, 240) }; // three steps need less height than an axis, and the line of the next ones takes its share
+        c.dec = /^(fr|de|es|it|pt|nl|pl|ru|sv|da|fi|nb|nn|no|cs|tr)\b/i.test((ctx && ctx.lang) || '') ? ',' : '.'; c.lang = (ctx && ctx.lang) || '';
         var keys = c.type === 'pie' ? (function () {
           var tot = c.items.reduce(function (s, it) { return s + Math.max(0, it.values[0] || 0); }, 0) || 1;
           return '<ul class="chart-keys">' + c.items.map(function (it, k) {
@@ -1646,8 +1732,13 @@ globalThis.JMD = (function () {
             return '<li class="chart-key chart-c' + (k % 6 + 1) + (it.hero ? ' is-hero' : '') + '"><i></i><span class="k"' + src(it.line, 0) + '>' + inline(it.label) + '</span><span class="p">' + Math.round(Math.max(0, v) / tot * 100) + '\u00A0%</span></li>';
           }).join('') + '</ul>';
         })() : '';
+        // a podium's ranks after the third: one quiet line under it, « 4. Interstis 10 · 5. Talkspirit 9 »
+        var rest = c.type === 'podium' && c.items.length > 3 ? '<p class="chart-rest">' + c.items.slice(3).map(function (it, k) {
+          var v = it.values[0];
+          return '<span><b>' + (k + 4) + '.</b> ' + inline(it.label) + (v != null ? ' ' + esc(fmt(v, c.dec) + (c.unit && !c.wordUnit ? '\u00A0' + c.unit : '')) : '') + '</span>';
+        }).join(' · ') + '</p>' : '';
         return '<figure class="chart chart--' + c.type + (c.stacked ? ' chart--stacked' : '') + '" style="--chart-h:' + box.h + 'px">' + chartLegend(c) +
-          '<div class="chart-plot">' + chartSvg(c, box, 'jc-' + (ctx ? (ctx.charts = (ctx.charts || 0) + 1) : 1) + '-') + keys + '</div>' + chartText(c) + '</figure>';
+          '<div class="chart-plot">' + chartSvg(c, box, 'jc-' + (ctx ? (ctx.charts = (ctx.charts || 0) + 1) : 1) + '-') + keys + '</div>' + rest + chartText(c) + '</figure>';
       }
     },
     // the cockpit card: `### title`, the figure line `value | label | delta`, `-` details, one visual line, a `>` message — in the order written
@@ -2166,7 +2257,7 @@ globalThis.JMD = (function () {
     { name: 'pills', hint: '- word · 8 max', snippet: '::: pills\n- One\n- Two\n- Three\n:::' },
     { name: 'logos', hint: '- ![Name](file) · 40 max', snippet: '::: logos\n- ![Acme](assets/logo-acme.svg)\n- ![Globex](assets/logo-globex.svg)\n:::' },
     { name: 'table', hint: '| a | b | rows · the row above |---|---| is the header · |--:| aligns right · 12 rows, 6 columns · 13–24 rows of ≤ 3 columns fold in two · {.split} · {.hero} on a row', snippet: '::: table\n| Offer | Users | Price |\n|---|---|---|\n| Starter | 10 | 5 € |\n| Pro | 100 | 9 € | {.hero}\n:::' },
-    { name: 'chart', hint: '- label | value · {.bar} {.hbar} {.line} {.pie} on the block · unit: € · series: A | B for two columns of values · {.stacked} piles them in one bar · {.hero} on an item', snippet: '::: chart {.bar}\nunit: k€\n- Q1 | 120\n- Q2 | 180\n- Q3 | 240 {.hero}\n:::' },
+    { name: 'chart', hint: '- label | value · {.bar} {.hbar} {.line} {.pie} {.podium} on the block · unit: € · series: A | B for two columns of values · {.stacked} piles them in one bar · {.podium}: a ranking in order, the first three on steps · {.hero} on an item', snippet: '::: chart {.bar}\nunit: k€\n- Q1 | 120\n- Q2 | 180\n- Q3 | 240 {.hero}\n:::' },
     { name: 'kpi', hint: '### title, then the figure: value | label | delta · ≤ 3 - details · one visual line: stack: cells: dots: bars: hbars: funnel: trend: with label = value | … · unit: target: series: · > message · {.ok} {.warn} {.error} on the title for its status · 4 max', snippet: '::: kpi\n### Engagement\n4,3 / 5 | satisfaction\n- 28 answers out of 68\nstack: Rated 5 = 12 | Rated 4 = 12 | Rated 3 = 4\n> Expectations: shared rituals.\n\n### Pipeline\n179 k€ | in October\nbars: J = 902 | F = 361 | M = 437 | A = 179 {.partial}\nunit: k€\ntarget: 400–550\n> Steady leads, smaller deals.\n:::' },
     { name: 'diagram', hint: 'Mermaid: flowchart LR or TD, then A[Step] --> B{Choice} lines · -->|label| · -.-> dotted · A[Text]{.hero} · or a list with a form: {.tree} (indent) {.cycle} {.radial} {.pyramid} {.funnel} {.steps} {.venn} {.target} {.matrix} · center: x: y:', snippet: '::: diagram\nflowchart LR\n  A[Request] --> B{Approved?}\n  B -->|Yes| C[Publish]{.hero}\n  B -->|No| D[Revise]\n  D -.-> A\n:::' },
     { name: 'image', hint: '![alt](file){.right} beside the text · {.cover} decoration · {.wide} alone under the title: a screen, whole', snippet: '![](assets/image.png){.right}' },
@@ -2317,6 +2408,9 @@ globalThis.JMD = (function () {
           if (c.items.length > cmax) err(n, b.name, 'max-items', c.items.length + ' values, maximum ' + cmax + ' for a ' + c.type + ' chart' + (c.type === 'pie' ? ': group the small ones in one slice' : ': keep the ones that carry the point'));
           if (c.n > SERIES_MAX) err(n, b.name, 'chart-series', c.n + ' series, maximum ' + SERIES_MAX);
           if (c.type === 'pie' && c.n > 1) err(n, b.name, 'chart-series', 'a pie has one series: one value per slice');
+          if (CHART_ONE.indexOf(c.type) > 0 && c.n > 1) err(n, b.name, 'chart-series', 'a ' + c.type + ' has one value per line: `- Jalios | 24`');
+          if ((c.type === 'balance' || c.type === 'versus') && c.items.length && c.items.length !== 2) err(n, b.name, 'chart-items', 'a ' + c.type + ' weighs two lines against each other: ' + (c.type === 'balance' ? '`- Dépensés | 112` and `- Gagnés | 100`' : 'the before, then the after (`- 2025 | 3 560` then `- 2026 | 3 100`)'));
+          if (c.type === 'podium' && c.items.length && c.items.length < 3) warn(n, b.name, 'chart-podium', 'a podium shows three places: write the first three in order (and more under them if you like), or use `{.bar}`');
           c.items.forEach(function (it) {
             if (!it.raw.length) err(n, b.name, 'chart-value', '`' + it.label + '` has no value: write `- ' + it.label + ' | 42`');
             it.raw.forEach(function (r, k) {
@@ -2422,6 +2516,32 @@ globalThis.JMD = (function () {
       Object.keys(counts).forEach(function (a) { if (counts[a] > N / 2) warn(0, null, 'story-monotone', counts[a] + ' of ' + N + ' slides are `' + a + '`'); });
       if ((counts.fun || 0) > Math.max(1, Math.floor(N / 10))) warn(0, null, 'story-fun', counts.fun + ' fun slides in ' + N + ': one per ten is plenty');
       if ((counts.hook || 0) > 1) warn(0, null, 'story-hook', counts.hook + ' hook slides: one opens the deck');
+    }
+    /* Monotony (LAB-75, the S15E01 deck): sixteen slides of figures, nearly all bars, and never a diagram or a picture — the
+       models reach for the chart first. Three data slides in a row in the same form (bars and horizontal bars are one form; the
+       slides without figures in between do not break the row), or more than half of a deck's data slides in bars, and the
+       linter names the other forms by what the numbers tell. A warning, never an error: the deck is right, it is only flat. */
+    if (['slide', 'story'].indexOf(layout(doc)) >= 0) {
+      var DATA = ['chart', 'kpi', 'metrics', 'table', 'diagram'], forms = [];
+      doc.slides.forEach(function (s, i) {
+        var b = s.nodes.find(function (x) { return x.type === 'block' && DATA.indexOf(x.name) >= 0; });
+        if (!b) return;
+        var key = b.name;
+        if (b.name === 'chart') { var t = chartType(b); key = t === 'bar' || t === 'hbar' ? 'bars' : 'chart {.' + t + '}'; }
+        else if (b.name === 'diagram') key = 'diagram' + (b.attrs.classes[0] ? ' {.' + b.attrs.classes[0] + '}' : '');
+        else if (b.name === 'metrics' && s.meta.intent) key = 'metrics ' + s.meta.intent; // an intent gives the figures a form of its own (hook, problem, reveal draw them apart)
+        forms.push({ n: i + 1, key: key });
+      });
+      var ALT = 'if the numbers tell the top three of a ranking → `chart {.podium}`, a cost against a gain → `chart {.balance}`, done against a target → `chart {.gauge}`, one number then and now → `chart {.versus}`, tiers by size → `diagram {.pyramid}`, a headcount → `kpi` with `dots:`, two sides → `compare`';
+      var said = {};
+      for (var q = 2; q < forms.length; q++) {
+        if (forms[q].key === forms[q - 1].key && forms[q].key === forms[q - 2].key && !said[q - 1]) {
+          said[q] = true;
+          warn(forms[q].n, null, 'monotony', 'the third ' + (forms[q].key === 'bars' ? 'bar chart' : '`' + forms[q].key + '`') + ' in a row (slides ' + forms[q - 2].n + ', ' + forms[q - 1].n + ', ' + forms[q].n + '): the audience stops reading the form — ' + ALT);
+        }
+      }
+      var bars = forms.filter(function (f) { return f.key === 'bars'; }).length;
+      if (forms.length >= 6 && bars > forms.length / 2) warn(0, null, 'monotony', bars + ' of the ' + forms.length + ' slides of figures are bar charts: ' + ALT);
     }
     /* The deck's name written as a quote (2026-11-24, #145): a first slide that is a `statement` or a `quote` and nothing else
        is drawn as a quotation — its mark, no title page — and the theme's cover (its picture, its logo, its title page) never

@@ -230,6 +230,29 @@ One item per bar, point or slice: **label | value**, and one more value per extr
 | `line` | a trend over many points; ticks on the left, one area under a single series | 24 |
 | `pie` (`donut`) | the parts of one whole, with their shares listed beside | 6, one series |
 
+**`{.podium}`** (since 1.71.0) draws a ranking: the items written in order, best first, one value each. The first three stand on the steps of a podium — the first in the middle, highest and lit, the second on its left, the third on its right — with their name and value over the step and their rank on it; the steps have a podium's heights, not the values'. The items after the third (8 at most in all) go on one line under it, « 4. Interstis 10 · 5. Talkspirit 9 ». Fewer than three: a warning.
+
+```
+::: chart {.podium}
+unit: batailles
+- Jalios | 24
+- Wimi | 20
+- LumApps | 17
+- Interstis | 10
+:::
+```
+
+**`{.balance}`**, **`{.gauge}`** and **`{.versus}`** (since 1.71.0) draw a number as a picture. `{.balance}` weighs two lines on a scale, the heavier pan down (the beam tilts with the ratio, 14° at most): a cost against a gain. `{.gauge}` gives each line (1–3) a half-circle dial filled to its value, the value in its middle; `target:` marks the dial, `max:` ends it (else 100 for a share in %, or a round step above the largest value), the same scale for every dial of the block. `{.versus}` reads two lines as before → after: the before small, an arrow with the change over it (the difference and its %, in points when the unit is %), the after large. One value per line for the three; two lines exactly for `{.balance}` and `{.versus}`.
+
+```
+::: chart {.gauge}
+unit: %
+target: 100
+- CA | 97
+- Dépenses | 103
+:::
+```
+
 **`{.stacked}`** next to `{.bar}` or `{.hbar}` (since 1.69.0) piles the series in one bar per item instead of setting them side by side: each bar is a sum, its parts from the axis outwards in the order of `series:` (the first one at the base), its **total** at its end with the unit, each part's value written inside it when it has room (number alone, in white or ink as the part's colour asks), the series named in the legend, `{.hero}` on an item putting its whole bar forward. A negative part goes the other way from the axis and counts in the total. Same maxima (12 bars, 8 horizontal, 4 series), values numbers alone. `{.stacked}` with one series, or on a line or a pie, is the warning `chart-stacked` and draws nothing piled.
 
 ```markdown

@@ -451,6 +451,29 @@ try {
     ok(/<span class="chart-unit">PR par ETP et par mois<\/span>/.test(wu) && (wu.match(/PR par ETP/g) || []).length === 1 && />22,7<\/text>/.test(wu), 'chart: a unit in words is written once over the chart, not after each value and tick');
     const su = JMD.render(one('::: chart {.bar}\nunit: %\n- a | 40\n- b | 60\n:::\n'), {});
     ok(!/chart-unit/.test(su) && />60\u00A0%<\/text>/.test(su), 'chart: a symbol unit (%) stays on every value');
+    // the podium (LAB-71): a ranking in order, the first three on steps (2nd left, 1st middle, 3rd right), the next ones on a line
+    const pod = JMD.render(one('::: chart {.podium}\nunit: batailles\n- Jalios | 24\n- Wimi | 20\n- LumApps | 17\n- Interstis | 10\n- Talkspirit | 9\n:::\n', 'fr'), {});
+    const steps = [...pod.matchAll(/<path class="chart-bar chart-podium-step[^"]*( is-hero)?"[^>]*d="M([\d.]+) /g)].map(m => +m[2]);
+    const names = [...pod.matchAll(/class="chart-podium-name"[^>]*x="([\d.]+)"[^>]*>([^<]+)</g)].map(m => [+m[1], m[2]]).sort((a, b) => a[0] - b[0]).map(m => m[1]);
+    ok(/chart--podium/.test(pod) && steps.length === 3 && (pod.match(/chart-podium-step[^"]*is-hero/g) || []).length === 1 && names.join(',') === 'Wimi,Jalios,LumApps' && />24<\/text>/.test(pod), 'chart {.podium}: three steps, the first in the middle and lit, the second on its left, the third on its right: ' + names.join(','));
+    ok(/<p class="chart-rest"><span><b>4\.<\/b> Interstis 10<\/span> · <span><b>5\.<\/b> Talkspirit 9<\/span><\/p>/.test(pod), 'chart {.podium}: the ranks after the third on one line under it');
+    ok(JMD.lint(one('::: chart {.podium}\n- a | 1\n- b | 2\n:::\n')).some(f => f.rule === 'chart-podium') && !JMD.lint(one('::: chart {.podium}\n- a | 3\n- b | 2\n- c | 1\n:::\n')).some(f => f.level !== 'info' && /^chart/.test(f.rule)) && JMD.lint(one('::: chart {.podium}\nseries: A | B\n- a | 3 | 1\n- b | 2 | 1\n- c | 1 | 1\n:::\n')).some(f => f.rule === 'chart-series'), 'chart {.podium}: a warning under three names, an error with two series');
+    // the balance, the gauge, before → after (LAB-72, LAB-73, LAB-74)
+    const bal = JMD.render(one('::: chart {.balance}\nunit: €\n- Dépensés | 112\n- Gagnés | 100\n:::\n', 'fr'), {});
+    const beam = /<line class="chart-balance-beam" x1="[\d.]+" y1="([\d.]+)" x2="[\d.]+" y2="([\d.]+)"/.exec(bal);
+    ok(beam && +beam[1] > +beam[2] && /chart-balance-pan[^"]*is-hero/.test(bal) && />112\u00A0€<\/text>/.test(bal), 'chart {.balance}: the heavier pan (112 against 100) goes down and is lit');
+    const gau = JMD.render(one('::: chart {.gauge}\nunit: %\ntarget: 100\n- CA | 97\n- Dépenses | 103\n:::\n', 'fr'), {});
+    ok((gau.match(/class="chart-gauge-track"/g) || []).length === 2 && (gau.match(/class="chart-gauge-target"/g) || []).length === 2 && />cible 100\u00A0%<\/text>/.test(gau) && />103\u00A0%<\/text>/.test(gau), 'chart {.gauge}: a dial per line, the target marked on each');
+    const vs = JMD.render(one('::: chart {.versus}\nunit: jours\n- 2025 | 3 560\n- 2026 | 3 100\n:::\n', 'fr'), {});
+    const vsp = JMD.render(one('::: chart {.versus}\nunit: %\n- 2025 | 12\n- 2026 | 17\n:::\n', 'fr'), {});
+    ok(/chart-versus-delta[^>]*>\u2212460 · \u221213\u00A0%<\/text>/.test(vs) && /chart-versus-delta[^>]*>\+5\u00A0pts<\/text>/.test(vsp), 'chart {.versus}: the change over the arrow, with its % (in points when the unit is %)');
+    ok(JMD.lint(one('::: chart {.balance}\n- a | 1\n- b | 2\n- c | 3\n:::\n')).some(f => f.rule === 'chart-items' || f.rule === 'max-items') && JMD.lint(one('::: chart {.versus}\n- a | 1\n:::\n')).some(f => f.rule === 'chart-items') && !JMD.lint(one('::: chart {.gauge}\nunit: %\ntarget: 100\n- a | 97\n:::\n')).some(f => f.level !== 'info' && /^chart/.test(f.rule)), 'chart {.balance} and {.versus} weigh two lines; a gauge with a target lints clean');
+    // monotony (LAB-75): three data slides in a row in the same form, a carton between them does not break the row
+    const monoBar = (l) => '---\n---\n## ' + l + '\n\n::: chart {.bar}\n- a | 1\n- b | 2\n:::\n\n';
+    const mono = JMD.lint(JMD.parse('---\nformat: jmd/3\nlayout: slide\n---\n\n' + monoBar('A') + '---\n---\n## Carton\n\n' + monoBar('B').replace('{.bar}', '{.hbar}') + monoBar('C')));
+    const mf = mono.filter(f => f.rule === 'monotony');
+    ok(mf.length === 1 && mf[0].level === 'warning' && mf[0].slide === 4 && /podium[\s\S]*balance[\s\S]*gauge[\s\S]*versus/.test(mf[0].message), 'lint: the third bar chart in a row is a monotony warning that names the other forms');
+    ok(!JMD.lint(JMD.parse('---\nformat: jmd/3\nlayout: slide\n---\n\n' + monoBar('A') + monoBar('B').replace('{.bar}', '{.pie}') + monoBar('C'))).some(f => f.rule === 'monotony'), 'lint: varied forms say nothing');
     // a page that turns to the next chapter carries no chapter name in its header (LAB-70)
     const turn = JMD.render(JMD.parse('---\nformat: jmd/3\nlayout: slide\n---\n\n---\nsection: 1. One\n---\n## A\n\n---\n---\n## Ask\n\n---\nsection: 2. Two\n---\n## B\n\n---\n---\n::: section\nThree?\n:::\n'), {});
     const metas = [...turn.matchAll(/<div class="chrome-meta">([^<]*)<\/div>/g)].map(m => m[1]);

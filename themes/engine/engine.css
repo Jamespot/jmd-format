@@ -450,6 +450,18 @@ a.cta{display:inline-flex;align-items:center;gap:8px;height:56px;padding:0 28px;
 .chart-label{fill:var(--c-soft);font-weight:600}
 .chart-tick{fill:var(--c-soft)}
 .chart-total{fill:var(--c-text);font-family:var(--font-display);font-weight:900;letter-spacing:-.03em}
+/* the podium (LAB-71): the rank on its step, the name over it, the ranks after the third on a line under it */
+.chart-podium-rank{fill:var(--c-text);font-family:var(--font-display);font-weight:900;opacity:.55}.chart-podium-rank.is-hero{fill:var(--c-dot);opacity:1}
+.chart-podium-name{fill:var(--c-text);font-family:var(--font-display);font-weight:800}
+.chart-rest{margin:0;text-align:center;font-size:18px;color:var(--c-soft)}.chart-rest b{font-family:var(--font-display);font-weight:800}
+/* the balance (LAB-72), the gauge (LAB-73), before → after (LAB-74) */
+.chart-balance-post{fill:var(--c-soft)}.chart-balance-pivot{fill:var(--c-text)}
+.chart-balance-beam{stroke:var(--c-text);stroke-width:8;stroke-linecap:round}.chart-balance-string{fill:none;stroke:var(--c-soft);stroke-width:2}
+.chart-gauge-track{fill:none;stroke:var(--c-grid);stroke-linecap:round}.chart-gauge-arc{fill:none;stroke:var(--c-quiet);stroke-linecap:round}.chart-gauge-arc.is-hero{stroke:var(--c1)}
+.chart-gauge-target{stroke:var(--c-text);stroke-width:4;stroke-linecap:round}
+.chart-versus-before{fill:var(--c-soft)}.chart-versus-arrow{fill:none;stroke:var(--c1);stroke-width:6;stroke-linecap:round;stroke-linejoin:round}.chart-versus-delta{fill:var(--c1)}
+body:not(.motion-none):not(.is-editing) .slide.is-active .chart-gauge-arc{stroke-dasharray:1;animation:jc-gauge .9s cubic-bezier(.2,.8,.25,1) both;animation-delay:calc(250ms + var(--k,0) * 120ms)}
+@keyframes jc-gauge{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .chart-grid{stroke:var(--c-grid);stroke-width:1.5;stroke-dasharray:4 6}
 .chart-axis{stroke:var(--c-grid);stroke-width:2}
 .chart-legend{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:16px;font-weight:600;color:var(--c-soft)}
