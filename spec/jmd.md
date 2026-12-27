@@ -221,7 +221,7 @@ unit: k
 - Mar | 13 | 17 {.hero}
 :::
 ```
-One item per bar, point or slice: **label | value**, and one more value per extra series (≤ 4), named by an optional `series: A | B` line. A value is a **number alone** — spaces as thousands separators, a `,` or `.` decimal mark, a unit around it tolerated (`42 %`, `€5.2M` read as 42 and 5.2) — and the unit is said once by `unit:`, printed after every value. `{.hero}` on an item: the bar in color and the others quiet, the slice forward with its share in the hole of the donut, a bigger dot on the line.
+One item per bar, point or slice: **label | value**, and one more value per extra series (≤ 4), named by an optional `series: A | B` line. A value is a **number alone** — spaces as thousands separators, a `,` or `.` decimal mark, a unit around it tolerated (`42 %`, `€5.2M` read as 42 and 5.2) — and the unit is said once by `unit:`, printed after every value when it is a symbol (`%`, `€`, `k€`, `ETP`); a unit in words (`clients`, `PR par ETP et par mois`: a space, or more than four letters) is written once over the chart instead, and the values and ticks stand alone (since 1.70.0). `{.hero}` on an item: the bar in color and the others quiet, the slice forward with its share in the hole of the donut, a bigger dot on the line.
 
 | Type | For | Max |
 |---|---|---|

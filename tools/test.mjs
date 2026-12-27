@@ -446,6 +446,19 @@ try {
     const stkHb = JMD.render(one('::: chart {.hbar .stacked}\nseries: A | B\n- x | 1 | 0,5\n- y | 30 | -10\n:::\n'), {});
     ok(/chart--hbar chart--stacked/.test(stkHb) && (stkHb.match(/<rect class="chart-seg/g) || []).length === 4 && />20<\/text>/.test(stkHb), 'chart {.hbar .stacked}: horizontal piles; a negative value goes the other way and the total is the sum (30 − 10 = 20)');
     ok(!JMD.lint(one(stk)).some(f => f.level !== 'info' && /^chart/.test(f.rule)) && JMD.lint(one('::: chart {.bar .stacked}\n- a | 1\n:::\n')).some(f => f.rule === 'chart-stacked' && f.level === 'warning') && JMD.lint(one('::: chart {.line .stacked}\nseries: A | B\n- a | 1 | 2\n:::\n')).some(f => f.rule === 'chart-stacked' && f.level === 'warning') && !/chart--stacked/.test(JMD.render(one('::: chart {.bar .stacked}\n- a | 1\n:::\n'), {})), 'lint: `{.stacked}` is no chart type to warn about; with one series, or on a line or a pie, it is the warning `chart-stacked` (and nothing is piled)');
+    // a unit in words is said once over the chart, a symbol stays on every value (LAB-68, the S15E01 deck's slide 31)
+    const wu = JMD.render(one('::: chart {.line}\nunit: PR par ETP et par mois\n- T1 | 12,3\n- T2 | 22,7\n:::\n', 'fr'), {});
+    ok(/<span class="chart-unit">PR par ETP et par mois<\/span>/.test(wu) && (wu.match(/PR par ETP/g) || []).length === 1 && />22,7<\/text>/.test(wu), 'chart: a unit in words is written once over the chart, not after each value and tick');
+    const su = JMD.render(one('::: chart {.bar}\nunit: %\n- a | 40\n- b | 60\n:::\n'), {});
+    ok(!/chart-unit/.test(su) && />60\u00A0%<\/text>/.test(su), 'chart: a symbol unit (%) stays on every value');
+    // a page that turns to the next chapter carries no chapter name in its header (LAB-70)
+    const turn = JMD.render(JMD.parse('---\nformat: jmd/3\nlayout: slide\n---\n\n---\nsection: 1. One\n---\n## A\n\n---\n---\n## Ask\n\n---\nsection: 2. Two\n---\n## B\n\n---\n---\n::: section\nThree?\n:::\n'), {});
+    const metas = [...turn.matchAll(/<div class="chrome-meta">([^<]*)<\/div>/g)].map(m => m[1]);
+    ok(metas.join('|') === '1. One||2. Two|', 'header: a section page, and the page just before a new chapter, carry no chapter name; the others keep theirs: ' + metas.join('|'));
+    // the decorations are drawn, never a character the server's fonts may lack (LAB-69)
+    ok(!/content:"[✓✔]"/.test(readFileSync(join(root, 'themes/engine/engine.css'), 'utf8')), 'engine.css draws its check marks, no « ✓ » character (the server printed a box)');
+    // a figure never wraps (LAB-67): one line in the CSS, the row set smaller when it does not fit
+    ok(/\.metric \.v\{[^}]*white-space:nowrap/.test(readFileSync(join(root, 'themes/engine/engine.css'), 'utf8')) && typeof JMD.fitMetrics === 'function' && /JMD\.fitMetrics\(track\)/.test(readFileSync(join(root, 'runtime/james-jmd.js'), 'utf8')), 'metrics: a figure stays on one line and the row is set smaller to fit');
     // the diagram: Mermaid's flowchart read by us — shapes, edges, labels, the hero, and what is ignored or refused
     const flow = '::: diagram\nflowchart LR\n  A([Start]) --> B{Choice?}\n  B -->|Yes| C[Do it]:::hero\n  B -- No --> D[(Store)]\n  D -.-> A\n  C ==> E((End))\n  C ~~~ D\n:::\n';
     const fh = JMD.render(one(flow), {});
@@ -919,12 +932,12 @@ try {
     p = await open('file://' + join(root, 'build/team-update.james-jmd.html')); await p.settle(300);
     const diff = await p.eval(`(() => { const px = (sel, prop, pseudo) => getComputedStyle(document.querySelector(sel), pseudo || null)[prop];
       return { hookTitle: parseFloat(px('.slide--hook .slide-h2', 'fontSize')), proveTitle: parseFloat(px('.slide--prove .slide-h2', 'fontSize')), revealHero: parseFloat(px('.slide--reveal .metric.is-hero .v', 'fontSize')), revealOther: parseFloat(px('.slide--reveal .metric:not(.is-hero) .v', 'fontSize')),
-        recapTick: px('.slide--recap .prose li', 'content', '::before'), explainNum: px('.slide--explain .card .num', 'content', '::before'), decideTick: px('.slide--decide .col.is-hero', 'content', '::after'), decideDim: parseFloat(px('.slide--decide .col:not(.is-hero)', 'opacity')),
+        recapTick: px('.slide--recap .prose li', 'background-image', '::before'), explainNum: px('.slide--explain .card .num', 'content', '::before'), decideTick: px('.slide--decide .col.is-hero', 'background-image', '::after'), decideDim: parseFloat(px('.slide--decide .col:not(.is-hero)', 'opacity')),
         funBg: px('.slide--fun', 'backgroundColor'), hookBg: px('.slide--hook', 'backgroundColor'), problemBg: px('.slide--problem', 'backgroundColor'), funTilt: px('.slide--fun .statement .q', 'transform'), celebrateConfetti: px('.slide--celebrate', 'backgroundImage', '::before').includes('radial-gradient'), actCta: parseFloat(px('.slide--act a.cta', 'height')) }; })()`);
     ok(diff.hookTitle > diff.proveTitle * 1.4, `hook titles are big, prove titles small (${diff.hookTitle} vs ${diff.proveTitle}px)`);
     ok(diff.revealHero >= 180 && diff.revealOther < 50, `reveal: one hero number (${diff.revealHero}px), the others recede (${diff.revealOther}px)`);
-    ok(diff.recapTick === '"✓"' && diff.explainNum.includes('counter(step'), 'recap lists are ticked, explain cards are numbered (' + diff.explainNum + ')');
-    ok(diff.decideTick === '"✓"' && diff.decideDim < 0.7, 'decide: the recommended column carries a tick, the other is dimmed');
+    ok(/linear-gradient/.test(diff.recapTick) && diff.explainNum.includes('counter(step'), 'recap lists are ticked (a drawn check, LAB-69), explain cards are numbered (' + diff.explainNum + ')');
+    ok(/linear-gradient/.test(diff.decideTick) && diff.decideDim < 0.7, 'decide: the recommended column carries a tick, the other is dimmed (' + String(diff.decideTick).slice(0, 40) + ' ' + diff.decideDim + ')');
     // a vivid card brought forward goes white: its words must not stay white with it (#34)
     const vividHero = await p.eval(`(() => { const s = document.querySelector('.slide--decide'), d = document.createElement('div'); d.className = 'cards'; d.innerHTML = '<div class="card card--vivid is-hero"><h3>A</h3><p>a</p></div><div class="card"><h3>B</h3><p>b</p></div><div class="card card--vivid"><h3>C</h3><p>c</p></div>'; s.appendChild(d);
       const c = d.querySelector('.is-hero'), r = { bg: getComputedStyle(c).backgroundColor, h3: getComputedStyle(c.querySelector('h3')).color, p: getComputedStyle(c.querySelector('p')).color }; d.remove(); return r; })()`);

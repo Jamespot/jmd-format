@@ -4,7 +4,7 @@
 globalThis.JMD = (function () {
   'use strict';
 
-  var VERSION = '1.69.0';
+  var VERSION = '1.70.0';
   var FORMAT_MAX = 3;
   /* What the words of a past format meant (spec/jmd.md § Versioning). A word that changes meaning moves the format up and
      leaves a step here: parse() brings a document up to the current meaning, step after step, so a deck written in an older
@@ -507,7 +507,10 @@ globalThis.JMD = (function () {
     var series = opts.series ? opts.series.split(COLS).map(function (s) { return s.trim(); }).filter(Boolean) : [];
     var type = chartType(b);
     // `{.stacked}` (1.69.0, the S15E01 deck): on bars, the series are piled in one bar per item, in the order of `series:`
-    return { type: type, items: its, n: n, series: series, unit: opts.unit || '', stacked: has(b.attrs, 'stacked') && (type === 'bar' || type === 'hbar') && n > 1 };
+    /* A unit in words (« clients », « PR par ETP et par mois ») is said once, over the chart, not after every value and tick
+       (LAB-68): repeated it overlapped the labels and pushed the ticks off the left edge. A symbol (%, €, k€, ETP) stays on the value. */
+    var u = opts.unit || '', wordUnit = type !== 'pie' && (/\s/.test(u) || u.replace(/[^A-Za-z\u00C0-\u024F]/g, '').length > 4);
+    return { type: type, items: its, n: n, series: series, unit: u, wordUnit: wordUnit, stacked: has(b.attrs, 'stacked') && (type === 'bar' || type === 'hbar') && n > 1 };
   }
   function fmt(v, dec) { // a value drawn on the chart: at most two decimals, the thousands spaced, the decimal mark of the deck's language
     var r = Math.round(v * 100) / 100, s = String(Math.abs(r)).split('.');
@@ -527,8 +530,9 @@ globalThis.JMD = (function () {
   }
   // several series: their names, above the drawing (a pie names its slices in its own list)
   function chartLegend(c) {
-    if (c.n < 2 || c.type === 'pie') return '';
-    var keys = [];
+    var cap = c.wordUnit ? '<span class="chart-unit">' + inline(c.unit) + '</span>' : '';
+    if (c.n < 2 || c.type === 'pie') return cap ? '<div class="chart-legend">' + cap + '</div>' : '';
+    var keys = cap ? [cap] : [];
     for (var s = 0; s < Math.min(c.n, SERIES_MAX); s++) keys.push('<span class="chart-key chart-s' + (s + 1) + '"><i></i>' + inline(c.series[s] || ('Series ' + (s + 1))) + '</span>');
     return '<div class="chart-legend">' + keys.join('') + '</div>';
   }
@@ -546,7 +550,7 @@ globalThis.JMD = (function () {
     // stacked, the scale is the piles': what is above zero adds up, what is below too
     if (c.stacked) { vals = []; its.forEach(function (it) { var p = 0, q = 0; it.values.slice(0, S).forEach(function (v) { if (v > 0) p += v; else if (v < 0) q += v; }); vals.push(p, q); }); }
     var hi = vals.length ? Math.max.apply(null, vals) : 1, lo = vals.length ? Math.min.apply(null, vals) : 0;
-    var unit = c.unit ? '\u00A0' + c.unit : '';
+    var unit = c.unit && !c.wordUnit ? '\u00A0' + c.unit : '';
     function lbl(v) { return esc(fmt(v, c.dec) + unit); }
     var anyHero = its.some(function (it) { return it.hero; });
     if (c.type === 'pie') {
@@ -1851,8 +1855,13 @@ globalThis.JMD = (function () {
     // a long document's running head is its chapter: the `section:` written on it, else its title
     var chapter = memoFlow ? '' : ctx.layout === 'doc' ? (m.section || (slide.nodes.find(function (n) { return n.type === 'title'; }) || {}).text || ctx.section || '') : '';
     LONG = ctx.layout === 'doc' ? { anchor: 'ch-' + (idx + 1), heads: [], defs: chapterNotes(slide), order: [] } : null;
+    /* A page that turns to the next chapter carries no chapter's name (LAB-70): a `::: section` page is the chapter's title itself,
+       and a page written just before the slide that opens a chapter (the question that leads into it) belongs to neither — the
+       name the deck carried so far was the chapter it closes. */
+    var nextSlide = ctx.doc && ctx.doc.slides[idx + 1], nextSec = nextSlide && nextSlide.meta && nextSlide.meta.section;
+    var turning = slide.nodes.some(function (n) { return n.type === 'block' && n.name === 'section'; }) || (!m.section && !!nextSec && nextSec !== ctx.section);
     var chrome = '<div class="slide-chrome"><div class="lockup"><svg><use href="#brand-mark"/></svg>' + esc(ctx.brand.name || '') + '</div>' +
-      '<div class="chrome-meta">' + (ctx.layout === 'doc' ? inline(chapter).replace(/<[^>]*>/g, '') : esc(ctx.section || '')) + '</div></div>';
+      '<div class="chrome-meta">' + (ctx.layout === 'doc' ? inline(chapter).replace(/<[^>]*>/g, '') : esc(turning ? '' : ctx.section || '')) + '</div></div>';
     // Slide: the number in the corner. Memo, Doc and Story: page n / N — a page reads alone once printed or posted; Memo and Doc add the
     // document's title in the footer. Webpage: no tag, the sections are one page.
     var tag = ctx.layout === 'memo' || ctx.layout === 'doc' ? '<div class="slide-tag">' + pad2(idx + 1) + ' / ' + pad2(ctx.total) + '</div><div class="slide-foot">' + esc(ctx.title || '') + '</div>'
@@ -2474,6 +2483,18 @@ globalThis.JMD = (function () {
       if (t && t.scrollWidth > w.clientWidth + 1) w.classList.add('is-tight');
     });
   }
+  /* A figure is never cut in two (LAB-67): « 3 100 » on two lines reads « 3 » then « 100 », and « 7,7 » over « M€ » is no longer
+     a figure. The CSS keeps it on one line; a row whose widest figure runs past its card is set smaller, every figure of the row
+     by the same ratio so they still read as one row. Before pagination and the overflow fit, which read sizes. */
+  function fitMetrics(track) {
+    Array.prototype.forEach.call(track.querySelectorAll('.metrics'), function (row) {
+      var vs = [].slice.call(row.querySelectorAll('.metric .v'));
+      vs.forEach(function (v) { v.style.fontSize = ''; });
+      var r = vs.reduce(function (min, v) { return v.scrollWidth > v.clientWidth + 1 ? Math.min(min, v.clientWidth / v.scrollWidth) : min; }, 1);
+      if (r >= 1) return;
+      vs.forEach(function (v) { v.style.fontSize = Math.floor(parseFloat(getComputedStyle(v).fontSize) * r * 0.98) + 'px'; });
+    });
+  }
   /* A card is never narrower than its longest word (#135): five cards beside a `.right` picture got some 100px each, and
      « Pseudonymisation » ran out of its card over the next one — the linter read heights only. A row of cards with a word wider
      than its card is set again on fewer columns (half as many, down to two), and a word still too long after that breaks inside
@@ -2723,5 +2744,5 @@ globalThis.JMD = (function () {
     return out;
   }
 
-  return { VERSION: VERSION, FORMAT_MAX: FORMAT_MAX, upgrade: upgrade, LAYOUTS: LAYOUTS, PAGES: PAGES, layout: layout, layoutWord: layoutWord, memoFlows: memoFlows, fileName: fileName, withTitle: withTitle, withChapter: withChapter, withoutChapter: withoutChapter, withHeader: withHeader, parse: parse, render: render, lint: lint, fitOverflow: fitOverflow, fitTables: fitTables, fitCards: fitCards, lintOverflow: lintOverflow, paginate: paginate, placeGlyphs: placeGlyphs, FIT_MIN: FIT_MIN, assets: assets, BLOCKS: BLOCKS, BGS: BGS, INTENTS: INTENTS, INTENT_BG: INTENT_BG, INTENT_ABOUT: INTENT_ABOUT, SHAPES: SHAPES, CONTEXT_HINTS: CONTEXT_HINTS, esc: esc, inline: inline };
+  return { VERSION: VERSION, FORMAT_MAX: FORMAT_MAX, upgrade: upgrade, LAYOUTS: LAYOUTS, PAGES: PAGES, layout: layout, layoutWord: layoutWord, memoFlows: memoFlows, fileName: fileName, withTitle: withTitle, withChapter: withChapter, withoutChapter: withoutChapter, withHeader: withHeader, parse: parse, render: render, lint: lint, fitOverflow: fitOverflow, fitTables: fitTables, fitCards: fitCards, fitMetrics: fitMetrics, lintOverflow: lintOverflow, paginate: paginate, placeGlyphs: placeGlyphs, FIT_MIN: FIT_MIN, assets: assets, BLOCKS: BLOCKS, BGS: BGS, INTENTS: INTENTS, INTENT_BG: INTENT_BG, INTENT_ABOUT: INTENT_ABOUT, SHAPES: SHAPES, CONTEXT_HINTS: CONTEXT_HINTS, esc: esc, inline: inline };
 })();

@@ -389,11 +389,11 @@ a.cta{display:inline-flex;align-items:center;gap:8px;height:56px;padding:0 28px;
 .slide--indigo .agenda--lit .agenda-part:not(.is-hero) *,.slide--accent .agenda--lit .agenda-part:not(.is-hero) *,.slide--sky .agenda--lit .agenda-part:not(.is-hero) *{color:rgba(255,255,255,.45)}
 
 /* metrics */
-.metrics{display:grid;gap:22px;grid-template-columns:repeat(var(--n,3),1fr)}
+.metrics{display:grid;gap:22px;grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
 .metric{border-radius:28px;padding:36px 28px;display:flex;flex-direction:column;gap:10px;
   background:var(--jp-purple-050);color:var(--jp-ink)}
 .metric--hero{background:var(--jp-purple-500);color:#fff}
-.metric .v{font-family:var(--font-display);font-weight:900;font-size:82px;line-height:.9;letter-spacing:-.04em}
+.metric .v{font-family:var(--font-display);font-weight:900;font-size:82px;line-height:.9;letter-spacing:-.04em;white-space:nowrap}
 .metric .l{font-family:var(--font-display);font-weight:800;font-size:20px;line-height:1.2}
 .metric .s{font-size:14px;line-height:1.4;color:var(--jp-ink-muted)}
 .metric--hero .s{color:rgba(255,255,255,.78)}
@@ -453,6 +453,7 @@ a.cta{display:inline-flex;align-items:center;gap:8px;height:56px;padding:0 28px;
 .chart-grid{stroke:var(--c-grid);stroke-width:1.5;stroke-dasharray:4 6}
 .chart-axis{stroke:var(--c-grid);stroke-width:2}
 .chart-legend{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:16px;font-weight:600;color:var(--c-soft)}
+.chart-unit{font-style:italic}
 .chart-key{display:flex;align-items:center;gap:10px}
 .chart-key i{flex:none;width:14px;height:14px;border-radius:4px;background:var(--c)}
 .chart--pie .chart-svg{width:auto;height:var(--chart-h);flex:none}
@@ -1013,7 +1014,7 @@ body.is-editing .slide.is-active [data-line].is-inline{outline:2px solid var(--j
 /* decide — options side by side, the recommended one forward (the .hero item, else the last) */
 .slide--decide .card,.slide--decide .col{opacity:.62;transform:scale(.97);transition:none}
 .slide--decide .card.is-hero,.slide--decide .cards:not(:has(.is-hero)) .card:last-child,.slide--decide .col.is-hero,.slide--decide .compare:not(:has(.is-hero)) .col:last-child{opacity:1;transform:scale(1.03);position:relative;border:3px solid var(--brand-accent);box-shadow:0 22px 56px rgba(0,0,0,.16);z-index:2}
-.slide--decide .card.is-hero:after,.slide--decide .cards:not(:has(.is-hero)) .card:last-child:after,.slide--decide .col.is-hero:after,.slide--decide .compare:not(:has(.is-hero)) .col:last-child:after{content:"✓";position:absolute;top:-18px;right:22px;width:40px;height:40px;border-radius:50%;background:var(--brand-accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px}
+.slide--decide .card.is-hero:after,.slide--decide .cards:not(:has(.is-hero)) .card:last-child:after,.slide--decide .col.is-hero:after,.slide--decide .compare:not(:has(.is-hero)) .col:last-child:after{content:"";position:absolute;top:-18px;right:22px;width:40px;height:40px;border-radius:50%;background:var(--jmd-check),var(--brand-accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px}
 .slide--decide .card.is-hero,.slide--decide .cards:not(:has(.is-hero)) .card:last-child{background:#fff}
 /* a vivid card brought forward is white now: it takes the pale card's ink back (#34) */
 .slide--decide :is(.card--vivid.is-hero,.cards:not(:has(.is-hero)) .card--vivid:last-child) h3{color:var(--jp-ink)}
@@ -1022,7 +1023,7 @@ body.is-editing .slide.is-active [data-line].is-inline{outline:2px solid var(--j
 .slide--decide :is(.card--vivid.is-hero,.cards:not(:has(.is-hero)) .card--vivid:last-child) .num--glyph{color:var(--brand-accent)}
 .slide--decide :is(.card--vivid.is-hero,.cards:not(:has(.is-hero)) .card--vivid:last-child) .num--icon{background:var(--jp-purple-100);color:var(--jp-purple-700)}
 .slide--decide .col--dark.is-hero,.slide--decide .compare:not(:has(.is-hero)) .col--dark:last-child{border-color:var(--jp-yellow-500)}
-.slide--decide .col--dark.is-hero:after,.slide--decide .compare:not(:has(.is-hero)) .col--dark:last-child:after{background:var(--jp-yellow-500);color:var(--jp-indigo-800)}
+.slide--decide .col--dark.is-hero:after,.slide--decide .compare:not(:has(.is-hero)) .col--dark:last-child:after{background:var(--jmd-check-ink),var(--jp-yellow-500);color:var(--jp-indigo-800)}
 .slide--decide .metric{opacity:.62}.slide--decide .metric.is-hero,.slide--decide .metrics:not(:has(.is-hero)) .metric:last-child{opacity:1}
 .slide--decide .slide-eyebrow{color:var(--brand-accent)}
 
@@ -1030,10 +1031,13 @@ body.is-editing .slide.is-active [data-line].is-inline{outline:2px solid var(--j
 .slide--recap .slide-h2:before{content:"";display:block;width:64px;height:8px;border-radius:4px;background:var(--brand-primary);margin-bottom:calc(18px * var(--type-scale,1))}
 .slide--recap .prose ul,.slide--recap .prose ul.few{gap:calc(18px * var(--type-scale,1));font-size:max(20px, calc(27px * var(--type-scale,1)));font-weight:600;color:var(--jp-ink);line-height:1.35}
 .slide--recap .prose ul.few li{border:0;padding:0}
-.slide--recap .prose ul li:before,.slide--recap .prose ul.few li:before{content:"✓";width:38px;height:38px;border-radius:50%;background:var(--brand-primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:19px;margin-top:0;flex:none}
+.slide--recap .prose ul li:before,.slide--recap .prose ul.few li:before{content:"";width:38px;height:38px;border-radius:50%;background:var(--jmd-check),var(--brand-primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:19px;margin-top:0;flex:none}
 .slide--recap .prose ul.long{columns:1}
 .slide--recap .card .num{background:var(--brand-primary);color:#fff;border-radius:50%;width:44px;height:44px;font-size:20px}
-.slide--recap .card .num svg{display:none}.slide--recap .card .num:before{content:"✓"}
+/* the check is drawn, not a character: the server's Chrome has no face with « ✓ » and printed a box (LAB-69). Two gradients,
+   not an SVG image: an image is decoded after the server's screenshot is taken, a gradient is painted with the page. */
+.slide{--jmd-check:linear-gradient(to top right,transparent 38%,#fff 38% 62%,transparent 62%) 31% 60%/20% 20% no-repeat,linear-gradient(to bottom right,transparent 42%,#fff 42% 58%,transparent 58%) 64% 42%/34% 40% no-repeat;--jmd-check-ink:linear-gradient(to top right,transparent 38%,var(--jp-indigo-800) 38% 62%,transparent 62%) 31% 60%/20% 20% no-repeat,linear-gradient(to bottom right,transparent 42%,var(--jp-indigo-800) 42% 58%,transparent 58%) 64% 42%/34% 40% no-repeat}
+.slide--recap .card .num svg{display:none}.slide--recap .card .num:before{content:"";width:100%;height:100%;background:var(--jmd-check);border-radius:50%}
 .slide--recap .card--vivid{background:#fff;border-color:transparent}.slide--recap .card--vivid h3{color:var(--jp-ink)}.slide--recap .card--vivid p{color:var(--jp-ink-muted)}
 .slide--recap .card{border-color:transparent;background:#fff}
 .slide--recap .figure,.slide--recap .wm--circles{display:none}
@@ -1166,7 +1170,7 @@ body:not(.motion-none):not(.is-editing) .slide--celebrate.is-active .wm-bit{anim
 :is(.layout-memo,.layout-doc) .timeline--phases:has(.tl-step:nth-child(5)) .tl-step .tl-card{flex-basis:100%;margin-left:74px}
 
 /* portrait density: four numbers go 2×2, four or five cards go two abreast, a timeline of five or six runs down the page */
-:is(.layout-memo,.layout-doc) .metrics[style*="--n:4"]{grid-template-columns:1fr 1fr}
+:is(.layout-memo,.layout-doc) .metrics[style*="--n:4"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 :is(.layout-memo,.layout-doc) .cards[style*="--n:4"],:is(.layout-memo,.layout-doc) .cards[style*="--n:5"]{grid-template-columns:1fr 1fr}
 :is(.layout-memo,.layout-doc) .cards[style*="--n:5"] .card{padding:calc(26px * var(--type-scale,1));border-radius:24px}
 :is(.layout-memo,.layout-doc) .cards[style*="--n:5"] .card h3{font-size:calc(23px * var(--type-scale,1))}
@@ -1325,8 +1329,8 @@ body:not(.motion-none):not(.is-editing) .slide--celebrate.is-active .wm-bit{anim
 .layout-story .divider{padding:0 48px;align-self:auto;margin:auto 0}
 .layout-story .divider .slide-h1{font-size:calc(60px * var(--type-scale,1))}
 /* everything in one column; the numbers stay large */
-.layout-story .metrics{grid-template-columns:1fr;gap:16px}
-.layout-story .metrics[style*="--n:4"]{grid-template-columns:1fr 1fr}
+.layout-story .metrics{grid-template-columns:minmax(0,1fr);gap:16px}
+.layout-story .metrics[style*="--n:4"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 .layout-story .metric{padding:26px 24px;gap:6px}
 .layout-story .metric .v{font-size:64px}
 .layout-story .slide--reveal .metrics{flex-direction:column;align-items:center;gap:20px}
