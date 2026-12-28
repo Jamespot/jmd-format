@@ -4,7 +4,7 @@
 globalThis.JMD = (function () {
   'use strict';
 
-  var VERSION = '1.71.1';
+  var VERSION = '1.71.2';
   var FORMAT_MAX = 3;
   /* What the words of a past format meant (spec/jmd.md § Versioning). A word that changes meaning moves the format up and
      leaves a step here: parse() brings a document up to the current meaning, step after step, so a deck written in an older
@@ -484,13 +484,33 @@ globalThis.JMD = (function () {
   }
   var TABLE_MAX = 12, TABLE_SPLIT_MAX = 24, TABLE_SPLIT_COLS = 3;
   function tableSplit(b, t) { return has(b.attrs, 'split') || (t || table(b)).rows.length > TABLE_MAX; }
-  // a number as people write it in a cell or a chart: `1 200`, `3,5`, `42 %`, `-7`, `€5.2M` — the unit around it is not the value
-  function num(s) {
-    var m = /^[^\d\-+.,]*([-+]?\d[\d\s\u00A0\u202F]*(?:[.,]\d+)?)\s*[^\d]*$/.exec(String(s).trim());
+  // the decimal mark of the deck's language: `,` in French, `.` in English, '' when the deck names no language
+  var COMMA_LANGS = /^(fr|de|es|it|pt|nl|pl|ru|sv|da|fi|nb|nn|no|cs|tr)\b/i;
+  function decOf(lang) { return !lang ? '' : COMMA_LANGS.test(lang) ? ',' : '.'; }
+  /* A number as people write it in a cell or a chart: `1 200`, `3,5`, `42 %`, `-7`, `€5.2M` — the unit around it is not the value.
+     The thousands too, in the deck's language (LAB-77: an English deck's « 1,020 » was read 1.02 and its pie drawn at 0 %):
+     both marks (`1,234.5`, `1.234,5`), the last one is the decimal; one mark repeated (`1,020,000`) groups thousands; one mark
+     alone is the decimal, unless it is the other language's mark before exactly three digits (`1,020` in English, `1.020` in
+     French), which groups them. A deck without `lang:` keeps the old reading, and the linter says when it is ambiguous. */
+  function num(s, dec) {
+    var m = /^[^\d\-+.,]*([-+]?\d+(?:[\s\u00A0\u202F.,]\d+)*)\s*[^\d]*$/.exec(String(s).trim());
     if (!m) return null;
-    var v = parseFloat(m[1].replace(/[\s\u00A0\u202F]/g, '').replace(',', '.'));
+    var t = m[1].replace(/[\s\u00A0\u202F]/g, ''), dots = t.split('.').length - 1, commas = t.split(',').length - 1, d = '', g = '';
+    if (dots && commas) { d = t.lastIndexOf('.') > t.lastIndexOf(',') ? '.' : ','; g = d === '.' ? ',' : '.'; }
+    else if (dots + commas) {
+      var sep = dots ? '.' : ',';
+      if (dots + commas > 1 || (dec && sep !== dec && /^[-+]?[1-9]\d{0,2}[.,]\d{3}$/.test(t))) g = sep; else d = sep;
+    }
+    if (g) {
+      var whole = d ? t.slice(0, t.lastIndexOf(d)) : t;
+      if (whole.split(g).some(function (x, k) { return k ? x.length !== 3 : !/^[-+]?\d{1,3}$/.test(x); })) return null; // `1,2,3` is no number
+      t = t.split(g).join('');
+    }
+    var v = parseFloat(d ? t.replace(d, '.') : t);
     return isFinite(v) ? v : null;
   }
+  // a value whose reading needs the deck's language: one mark before exactly three digits, in a deck without `lang:`
+  function numAmbiguous(s, dec) { return !dec && /^[^\d\-+.,]*[-+]?[1-9]\d{0,2}[.,]\d{3}(?!\d)(?![\s\u00A0\u202F.,]\d)/.test(String(s).trim()); }
 
   var CHART_TYPES = ['bar', 'hbar', 'line', 'pie', 'podium', 'balance', 'gauge', 'versus'];
   var CHART_ONE = ['pie', 'podium', 'balance', 'gauge', 'versus']; // one value per item: the metaphors and the pie
@@ -498,11 +518,11 @@ globalThis.JMD = (function () {
   var SERIES_MAX = 4;
   function chartType(b) { for (var i = 0; i < b.attrs.classes.length; i++) { var c = b.attrs.classes[i] === 'donut' ? 'pie' : b.attrs.classes[i]; if (CHART_TYPES.indexOf(c) >= 0) return c; } return 'bar'; }
   // `- label | value | value…` items; `series: A | B` names the columns, `unit: k€` follows every value
-  function chart(b) {
+  function chart(b, dec) {
     var opts = {};
     b.lines.forEach(function (l) { var m = /^\s*(series|unit|target|max)\s*:\s*(.*)$/i.exec(l); if (m) opts[m[1].toLowerCase()] = m[2].trim(); });
     var its = items(b).map(function (it) {
-      return { label: it.cols[0] || '', raw: it.cols.slice(1), values: it.cols.slice(1).map(num), hero: has(it.attrs, 'hero'), line: it.line };
+      return { label: it.cols[0] || '', raw: it.cols.slice(1), values: it.cols.slice(1).map(function (x) { return num(x, dec); }), hero: has(it.attrs, 'hero'), line: it.line };
     });
     var n = its.reduce(function (m, it) { return Math.max(m, it.values.length); }, 0);
     var series = opts.series ? opts.series.split(COLS).map(function (s) { return s.trim(); }).filter(Boolean) : [];
@@ -511,7 +531,7 @@ globalThis.JMD = (function () {
     /* A unit in words (« clients », « PR par ETP et par mois ») is said once, over the chart, not after every value and tick
        (LAB-68): repeated it overlapped the labels and pushed the ticks off the left edge. A symbol (%, €, k€, ETP) stays on the value. */
     var u = opts.unit || '', wordUnit = type !== 'pie' && (/\s/.test(u) || u.replace(/[^A-Za-z\u00C0-\u024F]/g, '').length > 4);
-    return { type: type, items: its, n: n, series: series, unit: u, wordUnit: wordUnit, target: opts.target != null ? num(opts.target) : null, max: opts.max != null ? num(opts.max) : null, stacked: has(b.attrs, 'stacked') && (type === 'bar' || type === 'hbar') && n > 1 };
+    return { type: type, items: its, n: n, series: series, unit: u, wordUnit: wordUnit, target: opts.target != null ? num(opts.target, dec) : null, max: opts.max != null ? num(opts.max, dec) : null, stacked: has(b.attrs, 'stacked') && (type === 'bar' || type === 'hbar') && n > 1 };
   }
   function fmt(v, dec) { // a value drawn on the chart: at most two decimals, the thousands spaced, the decimal mark of the deck's language
     var r = Math.round(v * 100) / 100, s = String(Math.abs(r)).split('.');
@@ -765,21 +785,21 @@ globalThis.JMD = (function () {
   // what a chart drawn in characters is made of (the linter's `text-chart`)
   var TEXT_CHART = /[▀-▟■-▩○●◐-◓◧-◪⬛⬜⚪⚫]|\uD83D[\uDD34\uDD35]|\uD83D[\uDFE0-\uDFEB]/g;
   // `label = value {.mod}`, values of several series joined by ` + `
-  function kpiSeg(s) {
+  function kpiSeg(s, dec) {
     var mM = /\s*\{([^}]*)\}\s*$/.exec(s), attrs = mods(mM ? mM[1] : '');
     if (mM) s = s.slice(0, mM.index);
     var eq = s.lastIndexOf('='), label = eq >= 0 ? s.slice(0, eq).trim() : '', raw = (eq >= 0 ? s.slice(eq + 1) : s).trim();
     var parts = raw.split(/\s+\+\s+/);
-    return { label: label, raw: raw, parts: parts, values: parts.map(num), attrs: attrs };
+    return { label: label, raw: raw, parts: parts, values: parts.map(function (x) { return num(x, dec); }), attrs: attrs };
   }
   // a target: one value (`5`) or a band (`400–550`, `400-550`, `400 to 550`)
-  function kpiTarget(s) {
+  function kpiTarget(s, dec) {
     if (!s) return null;
     var m = /^(.+?)\s*(?:–|—|\.\.|\bto\b|\bà\b|(?<=\d)\s*-\s*(?=\d))\s*(.+)$/.exec(s.trim());
-    var lo = num(m ? m[1] : s), hi = m ? num(m[2]) : lo;
+    var lo = num(m ? m[1] : s, dec), hi = m ? num(m[2], dec) : lo;
     return lo == null || hi == null ? { bad: s } : { lo: Math.min(lo, hi), hi: Math.max(lo, hi), raw: s.trim() };
   }
-  function kpis(b) {
+  function kpis(b, dec) {
     var cards = [], cur = null;
     b.lines.forEach(function (l, k) {
       var line = b.map[0] + 1 + k, t = l.trim(), m;
@@ -794,7 +814,7 @@ globalThis.JMD = (function () {
       if ((m = KPI_KEY.exec(l))) {
         var key = m[1].toLowerCase();
         if (KPI_VISUALS.indexOf(key) < 0) { cur.opts[key] = m[2].trim(); return; }
-        var v = { kind: key, line: line, segs: m[2].split(COLS).map(function (s) { return s.trim(); }).filter(Boolean).map(kpiSeg) };
+        var v = { kind: key, line: line, segs: m[2].split(COLS).map(function (s) { return s.trim(); }).filter(Boolean).map(function (x) { return kpiSeg(x, dec); }) };
         cur.visuals.push(v); cur.parts.push({ t: 'vis', vis: v, line: line }); return;
       }
       if (!cur.figure) { var f = splitItem(t); cur.figure = { cols: f.cols, line: line }; cur.parts.push({ t: 'fig', line: line }); return; }
@@ -802,7 +822,7 @@ globalThis.JMD = (function () {
     });
     return cards;
   }
-  function kpiVisual(v, opts, dec) {
+  function kpiVisual(v, opts, dec, pdec) { // dec: the mark a value is drawn with, pdec: the one it is read with (decOf)
     var unit = opts.unit ? ' ' + opts.unit : '', segs = v.segs, out;
     function val(x) { return esc(fmt(x, dec)) + esc(unit); }
     // `{.empty}` hollow (nothing there yet), `{.partial}` half filled (on its way)
@@ -813,7 +833,7 @@ globalThis.JMD = (function () {
       }).join('') + '</div>';
     }
     var series = opts.series ? opts.series.split(COLS).map(function (s) { return s.trim(); }).filter(Boolean) : [];
-    var tg = kpiTarget(opts.target);
+    var tg = kpiTarget(opts.target, pdec);
     if (tg && tg.bad) tg = null;
     if (v.kind === 'stack') {
       out = '<div class="kpi-stack">' + segs.map(function (s, k) { return '<i class="kpi-seg' + tone(s, k) + '" style="flex:' + Math.max(0, s.values[0] || 0) + '"></i>'; }).join('') + '</div>' + keys(segs);
@@ -1720,11 +1740,11 @@ globalThis.JMD = (function () {
     chart: { // its maximum depends on its type: the linter says it (CHART_MAX)
       count: function (b) { return items(b).length; },
       render: function (b, ctx) {
-        var c = chart(b), box = chartBox(ctx, has(b.attrs, 'right'));
+        var c = chart(b, decOf(ctx && ctx.lang)), box = chartBox(ctx, has(b.attrs, 'right'));
         if (c.type === 'podium') box = { w: box.w, h: Math.max(220, box.h - 72 - (c.items.length > 3 ? 40 : 0)) };
         if (c.type === 'balance' || c.type === 'gauge') box = { w: box.w, h: Math.max(240, box.h - 40) };
         if (c.type === 'versus') box = { w: box.w, h: Math.min(box.h, 240) }; // three steps need less height than an axis, and the line of the next ones takes its share
-        c.dec = /^(fr|de|es|it|pt|nl|pl|ru|sv|da|fi|nb|nn|no|cs|tr)\b/i.test((ctx && ctx.lang) || '') ? ',' : '.'; c.lang = (ctx && ctx.lang) || '';
+        c.dec = decOf(ctx && ctx.lang) || '.'; c.lang = (ctx && ctx.lang) || '';
         var keys = c.type === 'pie' ? (function () {
           var tot = c.items.reduce(function (s, it) { return s + Math.max(0, it.values[0] || 0); }, 0) || 1;
           return '<ul class="chart-keys">' + c.items.map(function (it, k) {
@@ -1746,7 +1766,7 @@ globalThis.JMD = (function () {
       max: 4,
       count: function (b) { return kpis(b).length; },
       render: function (b, ctx) {
-        var cards = kpis(b), dec = /^(fr|de|es|it|pt|nl|pl|ru|sv|da|fi|nb|nn|no|cs|tr)\b/i.test((ctx && ctx.lang) || '') ? ',' : '.';
+        var pdec = decOf(ctx && ctx.lang), cards = kpis(b, pdec), dec = pdec || '.';
         return '<div class="cards kpis' + ((ctx && ctx.brand && ctx.brand['card-shadow']) === 'offset' ? ' cards--offset' : '') + '" style="--n:' + cards.length + '">' + cards.map(function (c) {
           var ul = false, html = c.parts.map(function (p, q) {
             var next = c.parts[q + 1], open = '', close = '';
@@ -1758,7 +1778,7 @@ globalThis.JMD = (function () {
                 (f[1] ? '<span class="kpi-l"' + src(p.line, 1) + '>' + inline(f[1]) + '</span>' : '') +
                 (f[2] ? '<span class="kpi-d"' + src(p.line, 2) + '>' + inline(f[2]) + '</span>' : '') + '</div>';
             }
-            if (p.t === 'vis') return kpiVisual(p.vis, c.opts, dec);
+            if (p.t === 'vis') return kpiVisual(p.vis, c.opts, dec, pdec);
             if (p.t === 'msg') return '<p class="kpi-msg"' + src(p.line) + '>' + inline(p.text) + '</p>';
             return '<p' + src(p.line) + '>' + inline(p.text) + '</p>';
           }).join('');
@@ -2403,7 +2423,7 @@ globalThis.JMD = (function () {
           }
         }
         if (b.name === 'chart') {
-          var c = chart(b), cmax = CHART_MAX[c.type];
+          var c = chart(b, decOf(doc.meta.lang)), cmax = CHART_MAX[c.type];
           if (!c.items.length) err(n, b.name, 'chart-items', 'a chart without values: write `- label | value` lines');
           if (c.items.length > cmax) err(n, b.name, 'max-items', c.items.length + ' values, maximum ' + cmax + ' for a ' + c.type + ' chart' + (c.type === 'pie' ? ': group the small ones in one slice' : ': keep the ones that carry the point'));
           if (c.n > SERIES_MAX) err(n, b.name, 'chart-series', c.n + ' series, maximum ' + SERIES_MAX);
@@ -2415,6 +2435,7 @@ globalThis.JMD = (function () {
             if (!it.raw.length) err(n, b.name, 'chart-value', '`' + it.label + '` has no value: write `- ' + it.label + ' | 42`');
             it.raw.forEach(function (r, k) {
               if (it.values[k] == null && r !== '') err(n, b.name, 'chart-value', '`' + r + '` (' + it.label + ') is not a number: write the number alone, the unit once in `unit:`');
+              else if (numAmbiguous(r, decOf(doc.meta.lang))) warn(n, b.name, 'chart-number', '`' + r + '` (' + it.label + ') is read as ' + String(it.values[k]) + ': a deck without `lang:` cannot tell a thousand from a decimal — write `lang: en` (or `fr`) in the header, or the number without doubt (`' + r.replace(/[.,]/, ' ') + '` or `' + String(it.values[k]) + '`)');
               else if (c.type === 'pie' && it.values[k] < 0) err(n, b.name, 'chart-value', 'a pie slice cannot be negative (' + it.label + '): use a bar chart');
             });
           });
@@ -2424,14 +2445,14 @@ globalThis.JMD = (function () {
           }
           b.attrs.classes.forEach(function (m) { if (['right', 'donut', 'stacked'].indexOf(m) < 0 && CHART_TYPES.indexOf(m) < 0) warn(n, b.name, 'chart-type', '`{.' + m + '}` is not a chart type: ' + CHART_TYPES.join(', ') + ' (bar when none)'); });
         }
-        if (b.name === 'kpi') kpis(b).forEach(function (c) {
+        if (b.name === 'kpi') kpis(b, decOf(doc.meta.lang)).forEach(function (c) {
           var who = '`' + (c.title || 'a card') + '`';
           if (!c.figure) err(n, b.name, 'kpi-figure', who + ' has no figure: write it on the first line under the title, `4,3 / 5 | satisfaction` (value | label | delta)');
           if (c.details > KPI_DETAILS) warn(n, b.name, 'kpi-details', who + ': ' + c.details + ' details, ' + KPI_DETAILS + ' at most — the figure and the visual carry the card');
           if (c.visuals.length > 1) err(n, b.name, 'kpi-visual', who + ' has ' + c.visuals.length + ' visuals: one per card');
           var msgs = c.parts.filter(function (p) { return p.t === 'msg'; });
           if (msgs.length > 1) warn(n, b.name, 'kpi-message', who + ' has ' + msgs.length + ' `>` messages: one sentence closes a card');
-          var tg = kpiTarget(c.opts.target);
+          var tg = kpiTarget(c.opts.target, decOf(doc.meta.lang));
           if (tg && tg.bad) err(n, b.name, 'kpi-visual', who + ': `target: ' + tg.bad + '` is not a number: one value (`5`) or a band (`400–550`)');
           c.visuals.forEach(function (v) {
             if (!v.segs.length) { err(n, b.name, 'kpi-visual', who + ': `' + v.kind + ':` without values — write `' + v.kind + ': label = 12 | label = 4`'); return; }
