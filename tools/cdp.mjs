@@ -12,6 +12,8 @@ export const CHROME = process.env.CHROME || (process.platform === 'darwin'
 /* The browser renders hostile content (spec/security.md §3): no extensions, no plugins, no remote fonts, no background traffic.
    `--no-sandbox` only where Chromium's sandbox cannot run — as root, or in a container whose seccomp profile refuses user namespaces
    (CHROME_NO_SANDBOX=1, set by mcp/Dockerfile); on a workstation the sandbox stays on. */
+/* In a container (CHROME_NO_SANDBOX is its sign), --disable-dev-shm-usage too: Docker gives /dev/shm 64 MB, and a page of 1.7 MB
+   with its photographs crawled there — one slide measured in 17 to 34 s on the server, 0.45 s on a laptop (LAB-76). */
 const HARDENING = ['--disable-extensions', '--disable-plugins', '--no-remote-fonts', '--disable-background-networking', '--disable-sync', '--disable-default-apps', '--disable-component-update', '--no-pings', '--disable-features=Translate,OptimizationHints,MediaRouter', '--noerrdialogs'];
 const noSandbox = () => process.env.CHROME_NO_SANDBOX === '1' || (typeof process.getuid === 'function' && process.getuid() === 0);
 /** Everything a page may not reach: every scheme but the deck's own file:// and data:. */
@@ -85,7 +87,7 @@ export class Browser {
     hook(); sweep();
     const b = new Browser();
     b.profile = mkdtempSync(join(tmpdir(), 'jmd-chrome-'));
-    b.proc = spawn(CHROME, ['--headless=new', '--disable-gpu', ...(noSandbox() ? ['--no-sandbox'] : []), ...HARDENING, `--remote-debugging-port=${port}`, `--user-data-dir=${b.profile}`, '--no-first-run', `--lang=${lang}`, `--accept-lang=${lang}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    b.proc = spawn(CHROME, ['--headless=new', '--disable-gpu', ...(noSandbox() ? ['--no-sandbox', '--disable-dev-shm-usage'] : []), ...HARDENING, `--remote-debugging-port=${port}`, `--user-data-dir=${b.profile}`, '--no-first-run', `--lang=${lang}`, `--accept-lang=${lang}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
     live.add(b);
     try {
       b.port = await new Promise((res, rej) => {
