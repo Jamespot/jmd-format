@@ -938,7 +938,7 @@ try {
   console.log('\n8b. Intents: what the slide is for, turned into form');
   {
     const bad = JMD.lint(JMD.parse('---\nformat: jmd/1\ntitle: t\n---\n---\nintent: nope\n---\n## A\n---\nintent: reveal\nbg: indigo\n---\n## B\n---\nintent: problem\n---\n## C\n---\nintent: problem\n---\n## D\n'));
-    ok(bad.some(f => f.level === 'error' && f.rule === 'intent' && f.message.includes('hook, problem, reveal')), 'an unknown intent is an error naming the ten');
+    ok(bad.some(f => f.level === 'error' && f.rule === 'intent' && f.message.includes('hook, problem, reveal')), 'an unknown intent is an error naming them all');
     ok(bad.some(f => f.level === 'info' && f.rule === 'intent-bg'), 'intent + bg: the bg is ignored, said as info');
     const story = bad.filter(f => f.rule.startsWith('story-')).map(f => f.rule).sort();
     ok(JSON.stringify(story) === JSON.stringify(['story-close', 'story-open', 'story-tension']), 'the story linter warns: no hook to open, no act/recap to close, two problems without a reveal (' + story.join(' ') + ')');
@@ -961,7 +961,7 @@ try {
     const html = JMD.render(JMD.parse(team), {});
     const secs = html.match(/<section class="[^"]*"[^>]*>/g);
     const arc = ['hook', 'problem', 'reveal', 'prove', 'explain', 'decide', 'celebrate', 'fun', 'recap', 'act'];
-    ok(secs.length === 10 && arc.every((it, i) => secs[i].includes('slide--' + it) && secs[i].includes('data-intent="' + it + '"') && secs[i].includes('slide--' + JMD.INTENT_BG[it])) && [...new Set(arc)].length === JMD.INTENTS.length, 'each slide carries its intent class, data-intent and the background the intent sets');
+    ok(secs.length === 10 && arc.every((it, i) => secs[i].includes('slide--' + it) && secs[i].includes('data-intent="' + it + '"') && secs[i].includes('slide--' + JMD.INTENT_BG[it])) && JMD.INTENTS.every(it => it === 'ask' || arc.includes(it)), 'each slide carries its intent class, data-intent and the background the intent sets');
     ok(html.includes('metric metric--hero is-hero') && html.includes('col col--dark is-hero'), '{.hero} marks the hero metric and the recommended compare column');
     execSync('node tools/build.mjs decks/samples/team-update.jmd', BUILD);
     p = await open('file://' + join(root, 'build/team-update.james-jmd.html')); await p.settle(300);
@@ -991,7 +991,7 @@ try {
     await p.eval('jamesJmd.motion("none"); true'); await p.settle(50);
     ok(await p.eval('document.querySelector(".slide--explain .is-pending") === null'), 'motion none: nothing waits, even on explain');
     await p.close();
-    // the differential: one content under the ten intents must still fit the slide, in the default brand and the densest one
+    // the differential: one content under every intent must still fit the slide, in the default brand and the densest one
     const meta = 'notes: n\n---\n## Incidents don\'t wait for office hours\n\nEvery team has a plan on paper. Few can run it at 3 am with the people they actually have.\n\n';
     const bodies = { metrics: '::: metrics\n- 73 % | of incidents happen outside office hours | Measured on twelve months of alerts. {.hero}\n- 4 min | target reaction time | From the first alert to the crisis cell.\n- 2 × | faster than last year | Same team, new playbooks.\n:::\n',
       cards: '::: cards\n- Prepare | Ready-made plans, tested. Drills on a schedule. One place for procedures.\n- React | Real-time coordination of the team. Secure channels: chat, video, alerts. {.hero}\n- Continue | Degraded mode in one switch. Critical data available 24/7.\n:::\n',
@@ -999,8 +999,37 @@ try {
     for (const [name, body] of Object.entries(bodies)) for (const brand of [ANY_BRAND, 'slate']) {
       writeFileSync(join(root, `build/intents-${name}.jmd`), `---\nformat: jmd/1\ntitle: Intents\nbrand: ${brand}\n---\n` + JMD.INTENTS.map(it => `---\nintent: ${it}\n` + meta + body).join(''));
       const o = cli(`lint build/intents-${name}.jmd --dom --json`, false), r = JSON.parse(typeof o === 'string' ? o : o.out);
-      ok(r.errors === 0, `${name} under the ten intents fits the slide with ${brand}`, JSON.stringify(r.findings.filter(f => f.level === 'error').map(f => f.slide + ': ' + f.message)));
+      ok(r.errors === 0, `${name} under every intent fits the slide with ${brand}`, JSON.stringify(r.findings.filter(f => f.level === 'error').map(f => f.slide + ': ' + f.message)));
     }
+    // `ask`: a question to the room (spec/intents.md) — its rules, its form, its countdown
+    const askOf = (meta, body, head = '') => '---\nformat: jmd/3\nlayout: slide\ntitle: t\n' + head + '---\n\n---\nintent: ask\nnotes: n\n' + meta + '---\n' + body + '\n';
+    const askSays = (meta, body) => JMD.lint(JMD.parse(askOf(meta, body))).filter(f => f.level !== 'info').map(f => f.rule).join();
+    ok(['## What would you stop?', '## On garde quoi ?', '## **Really**?', '## Is v1.71 enough?'].every(b => askSays('', b) === ''), 'ask: one question ending with ? is clean, with a space before it or not', ['## What would you stop?', '## On garde quoi ?', '## **Really**?', '## Is v1.71 enough?'].map(b => askSays('', b)).join(' / '));
+    ok(askSays('', '## Tell us.') === 'ask-question' && askSays('', '## It is late. Who stays?') === 'ask-question' && askSays('', '## Who? And when?') === 'ask-question', 'ask: no question, or more than one sentence, is a warning');
+    ok(askSays('', '## Who?\n\n::: pills\n- A\n- B\n:::') === 'ask-alone' && askSays('timer: soon\n', '## Who?') === 'ask-timer' && askSays('timer: 0\n', '## Who?') === 'ask-timer' && askSays('timer: 10 min\n', '## Who?') === '', 'ask: a block beside the question and a timer that is not minutes are said');
+    const elsewhere = JMD.lint(JMD.parse(askOf('timer: 5\nanswers: here\n', '## Who?').replace('intent: ask', 'intent: act')));
+    ok(elsewhere.filter(f => f.rule === 'ask-only' && f.level === 'info').length === 2 && !/ask-timer|ask-answers/.test(JMD.render(JMD.parse(askOf('timer: 5\nanswers: here\n', '## Who?').replace('intent: ask', 'intent: act')), {})), 'timer: and answers: belong to ask: elsewhere not drawn, and said');
+    const { loadBrand } = await import('./build.mjs');
+    const askHtml = (meta, body, head) => JMD.render(JMD.parse(askOf(meta, body, head)), { brand: { ...loadBrand(ANY_BRAND), watermark: 'none' } });
+    ok(/slide--indigo/.test(askHtml('', '## Who?')) && /slide--highlight/.test(askHtml('bg: highlight\n', '## Who?')) && askSays('bg: highlight\n', '## Who?') === '' && /slide--indigo/.test(askHtml('bg: butter\n', '## Who?')) && JMD.lint(JMD.parse(askOf('bg: highlight\n', '## Who?').replace('intent: ask', 'intent: act'))).some(f => f.rule === 'bg' && f.level === 'error'), 'ask: the deep ground, or the highlight when asked; that bg: stays unknown everywhere else');
+    ok(/class="wm-ask"/.test(askHtml('', '## Who?')) && /class="wm-g"/.test(askHtml('', '## Who?')), 'ask: the « ? » is the form of the slide, drawn even with watermark: none');
+    ok(/Réponses →/.test(askHtml('answers: Le fil\n', '## Qui ?', 'lang: fr\n')) && /Answers →/.test(askHtml('answers: The thread\n', '## Who?', 'lang: en\n')), 'ask: where to answer, in the deck\'s language');
+    const hostile = askHtml('answers: <img src=x onerror=alert(1)> [x](javascript:alert(1))\ntimer: 10"><script>alert(1)</script>\n', '## Who?');
+    ok(!/<img src=x|<script|href="javascript:/i.test(hostile) && !/ask-timer/.test(hostile), 'adversarial: ask: answers: and timer: stay text, a timer that is not minutes is not drawn');
+    writeFileSync(join(root, 'build/ask.jmd'), askOf('eyebrow: Your turn\ntimer: 1\nanswers: The thread\n', '## Who?') + '\n---\nnotes: n\n---\n## Next\n\nText.\n');
+    execSync('node tools/build.mjs build/ask.jmd', BUILD);
+    p = await open('file://' + join(root, 'build/ask.james-jmd.html')); await p.settle(200);
+    const clock = () => p.eval('(e => e.textContent + (e.classList.contains("is-running") ? " on" : "") + (e.classList.contains("is-over") ? " over" : ""))(document.querySelector(".ask-timer"))');
+    const c0 = await clock(); await p.key('t'); await p.settle(1200); const c1 = await clock(); await p.key('t'); const c2 = await clock(); await p.settle(1100); const c3 = await clock();
+    ok(c0 === '01:00' && /^00:5[789] on$/.test(c1) && !/on/.test(c2) && c3 === c2, 'ask: the countdown waits, T starts it, T pauses it', [c0, c1, c2, c3].join(' / '));
+    await p.eval('document.querySelector(".ask-timer").click(); true'); await p.settle(50);
+    ok(/ on$/.test(await clock()) && await p.eval('jamesJmd.state.i') === 0, 'ask: a click on the countdown starts it and does not turn the page');
+    await p.eval('document.querySelector(".ask-timer").dataset.end = Date.now() - 1; true'); await p.settle(400);
+    const over = await clock(); await p.key('t');
+    ok(over === '00:00 over' && await clock() === '01:00', 'ask: at zero it says so, and T puts it back', over);
+    const dot = await p.eval('(() => { const r = q => document.querySelector(".slide--ask " + q).getBoundingClientRect(), h = r(".wm-ask"), g = r(".wm-g"), a = r(".ask-answers"); return { under: g.top + g.height / 2 > h.top + h.height * .75, centred: Math.abs((g.left + g.right) / 2 - (h.left + h.right) / 2) < h.width * .1, clear: g.bottom < a.top }; })()');
+    ok(dot.under && dot.centred && dot.clear, 'ask: the brand\'s glyph is the dot of the « ? », clear of the answers line', JSON.stringify(dot));
+    await p.close();
   }
 
   // the document header — layout, title, brand, language, date, author — is edited in the same panel, as its own lines

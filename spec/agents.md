@@ -42,7 +42,7 @@ The linter measures each page against its own height: a little over, the page is
 
 ## Intent: what the slide is for
 
-A slide may carry `intent:` in its frontmatter — one of ten, what you want the audience to do with it; the theme gives it the form (`intents.md`). Choose it from the purpose, not from the block: a `metrics` block can `prove` (four equal numbers) or `reveal` (one number that changes everything). Leave it out when the slide just informs — that is the neutral form, the only one where `bg:` applies. **Never both on a slide**: an intent sets its own background, a `bg:` next to it is ignored (`intent-bg`).
+A slide may carry `intent:` in its frontmatter — one of eleven, what you want the audience to do with it; the theme gives it the form (`intents.md`). Choose it from the purpose, not from the block: a `metrics` block can `prove` (four equal numbers) or `reveal` (one number that changes everything). Leave it out when the slide just informs — that is the neutral form, the only one where `bg:` applies. **Never both on a slide**: an intent sets its own background, a `bg:` next to it is ignored (`intent-bg`).
 
 | you want to… | intent | the form you get |
 |---|---|---|
@@ -55,9 +55,10 @@ A slide may carry `intent:` in its frontmatter — one of ten, what you want the
 | fix three things in memory | `recap` | ticked, compact, no picture |
 | congratulate, thank, a milestone | `celebrate` | warm, huge, a confetti of the palette |
 | make people laugh | `fun` | tilted title, leaning cards, the brand glyph winking |
+| put a question to the room | `ask` | the title is the question, one sentence ending with `?`, very large, alone, beside a giant « ? »; optional `eyebrow: Your turn`, `timer: 10` (minutes), `answers: where to answer`, `bg: highlight`; a picture goes full frame |
 | trigger the action | `act` | one CTA, and it dominates |
 
-The arc matters: open on a cover — a `#` title and its lead, which the theme draws as its title page (a charter's picture and logo come there, never on a `statement`) — or on `hook`; close on `act` or `recap`, never two `hook`s, at most one `fun` per ten slides, a `problem` deserves a `reveal`. The linter reads the story and warns.
+The arc matters: open on a cover — a `#` title and its lead, which the theme draws as its title page (a charter's picture and logo come there, never on a `statement`) — or on `hook`; close on `act`, `recap` or `ask`, never two `hook`s, at most one `fun` per ten slides, a `problem` deserves a `reveal`. The linter reads the story and warns.
 
 ## Form: the block follows the meaning
 
@@ -200,7 +201,7 @@ The test a reader applies: *could the author have said this?* If the answer need
 
 ## Brand (theme, template): a name, never a color
 
-Users say brand, theme or template — the same thing. The look is the brand's, chosen once for the whole deck: `brand:` in the frontmatter, or the `brand` argument of the tools. It is an id (`jmd_spec` lists them: the Jamespot looks and the neutral ones — `slate`, `ocean`, `forest`, `terracotta`, `plum`, `mono`), the https URL of a `brand.yaml`, or a short YAML you write from what the user said — `primary: "#rrggbb"` at least; `jmd_brand` checks it, shows it on four sample slides before you build, and its answer gives every key a brand can carry. The user's colors come from the user — a hex code, a URL, a file — never from your guess of what a company looks like; without them, **the rule below says when the deck already has its brand and when you are the one choosing**.
+Users say brand, theme or template — the same thing. The look is the brand's, chosen once for the whole deck: `brand:` in the frontmatter, or the `brand` argument of the tools. It is an id (`jmd_spec` lists them: the Jamespot looks and the neutral ones — `slate`, `ocean`, `forest`, `terracotta`, `plum`, `mono`), the https URL of a `brand.yaml`, or a short YAML you write from what the user said — `primary: "#rrggbb"` at least; `jmd_brand` checks it, shows it on four sample slides before you build, and its answer gives every key a brand can carry. The user's colors come from the user — a hex code, a URL, a file — never from your guess of what a company looks like, and a YAML never replaces the look the user's organisation declared; without them, **the rule below says when the deck already has its brand and when you are the one choosing**.
 
 <!-- tool: jmd_brand -->
 

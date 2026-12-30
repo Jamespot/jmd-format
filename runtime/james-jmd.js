@@ -99,6 +99,7 @@
       + '<dt><kbd>E</kbd></dt><dd>modifier : la source de la slide à droite ; cliquez un texte de la slide pour le modifier sur place · <em>document</em> ouvre l’en-tête (layout, titre, marque…)</dd>'
       + '<dt><kbd>D</kbd></dt><dd>partager ou télécharger : <kbd>J</kbd> dans Jamespot, sur un deck à vous en ligne · <kbd>L</kbd> sa page en ligne, sur la copie d’un deck qui en a une · <kbd>S</kbd> le deck en une page, <kbd>P</kbd> un PDF — et sur sa page du serveur <kbd>X</kbd> PowerPoint, <kbd>I</kbd> images · <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Entrée</kbd> marchent aussi</dd>'
       + '<dt><kbd>⌘S</kbd></dt><dd>enregistrer le <code>.jmd</code> (en mode modification)</dd>'
+      + '<dt><kbd>T</kbd></dt><dd>le compte à rebours d’une question à la salle (<code>intent: ask</code> avec <code>timer:</code>) : lancer, mettre en pause, remettre — ou un clic dessus</dd>'
       + '<dt><kbd>Q</kbd></dt><dd>le QR code de ce deck, que la salle scanne — sur un deck partagé (sa page <code>/deck/…</code>)</dd>'
       + '<dt><kbd>O</kbd></dt><dd>ouvrir un autre <code>.jmd</code> — ou en déposer un sur la fenêtre</dd>'
       + '<dt><kbd>?</kbd> <kbd>Échap</kbd></dt><dd>cette aide / fermer</dd>',
@@ -233,6 +234,29 @@
       frames.push(f);
     }
     g.animate(frames, { duration: 650, easing: FLY });
+  }
+  /* ── the countdown of an `ask` slide (`timer:`, whole minutes): T, or a click on it, starts it, pauses it, and past zero
+     puts it back. It goes on when the slides turn: a workshop shows other things meanwhile. ── */
+  var tick = null;
+  function drawTimer(el, left) {
+    el.textContent = pad2(Math.floor(left / 60)) + ':' + pad2(left % 60);
+    el.classList.toggle('is-over', left === 0); el.classList.toggle('is-running', !!el.dataset.end);
+  }
+  function runTimers() {
+    var on = Array.prototype.filter.call(track.querySelectorAll('.ask-timer[data-end]'), function (el) {
+      var left = Math.max(0, Math.ceil((+el.dataset.end - Date.now()) / 1000)); el.dataset.left = left;
+      if (!left) delete el.dataset.end;
+      drawTimer(el, left); return left > 0;
+    });
+    if (!on.length) { clearInterval(tick); tick = null; }
+  }
+  function toggleTimer(el) {
+    if (!el || state.editing) return;
+    var full = +el.dataset.minutes * 60, left = el.dataset.left === undefined ? full : +el.dataset.left;
+    if (el.dataset.end) { runTimers(); delete el.dataset.end; drawTimer(el, +el.dataset.left); return; }
+    if (!left) { delete el.dataset.left; drawTimer(el, full); return; }
+    el.dataset.end = Date.now() + left * 1000; runTimers();
+    if (!tick) tick = setInterval(runTimers, 250);
   }
   function next() { if (stepping(state.slides[state.i]) && stepNext(state.slides[state.i])) return; show(state.i + 1); }
   function prev() { if (stepping(state.slides[state.i]) && stepBack(state.slides[state.i])) return; show(state.i - 1); }
@@ -876,6 +900,7 @@
     else if (k === 'Escape' && infoEl.classList.contains('is-open')) toggleInfo();
     else if (k === 'o' || k === 'O') document.getElementById('open-file').click();
     else if (k === 'q' || k === 'Q') toggleQr();
+    else if (k === 't' || k === 'T') toggleTimer(state.slides[state.i] && state.slides[state.i].querySelector('.ask-timer'));
     else if (k === 'Escape' && qrOpen()) toggleQr();
   });
   /* The QR code of a shared deck (1.17.0): the server puts it in the page it serves (mcp/qr.mjs), drawn from the deck's own
@@ -920,6 +945,7 @@
   document.addEventListener('click', function (e) {
     if (e.target.closest('#notes, #info, #help, #dl, #open, #hud, #edit, #progress')) return;
     if (state.editing) { if (inlinePressed) { inlinePressed = false; return; } if (inline_ && !e.target.closest('.is-inline')) endInline(true); return; } // in edit mode, clicks edit; they don't navigate
+    var timer = e.target.closest('.ask-timer'); if (timer) { waking = false; toggleTimer(timer); return; } // the countdown, never the next slide
     if (isDoc()) return; // a Doc scrolls; a click on it is a click
     if (Date.now() - swiped < 500) return;
     if (waking) { waking = false; return; } // the click that gave the window focus wakes the deck, it does not turn the page

@@ -164,7 +164,7 @@ export const DECOR_READY = ['quarter', 'glow', 'waves', 'band', 'dots']; // them
 export const DECOR_ENGINE = ['mark', 'circles']; // what `watermark:` drew, still drawn by the engine
 export const DECOR_PLACES = ['corner-tl', 'corner-tr', 'corner-bl', 'corner-br', 'edge-top', 'edge-bottom', 'edge-left', 'edge-right', 'full'];
 export const DECOR_TINTS = ['primary', 'accent', 'highlight', 'secondary', 'ink', 'lavender', 'wash', 'butter', 'card', 'white', 'chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5', 'chart-6']; // chart-N: the brand's chart-colors (2026-11-17), the accent where unsaid
-const DECOR_INTENTS = ['hook', 'problem', 'reveal', 'prove', 'explain', 'decide', 'recap', 'celebrate', 'fun', 'act'];
+const DECOR_INTENTS = ['hook', 'problem', 'reveal', 'prove', 'explain', 'decide', 'recap', 'celebrate', 'fun', 'ask', 'act'];
 export const DECOR_ON = ['all', 'cover', 'opening', 'section', 'dark', 'light', ...DECOR_INTENTS];
 export const DECOR_LAYOUTS = ['slide', 'memo', 'doc', 'story', 'webpage'];
 export const DECOR_MAX = 10, DECOR_SVG_MAX = 100 * 1024;

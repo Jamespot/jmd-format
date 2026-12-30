@@ -74,10 +74,12 @@ A chapter may be set in **two columns** (`columns: 2` in its frontmatter): its t
 
 | Key | Values | Rendering |
 |---|---|---|
-| `intent` | `hook` `problem` `reveal` `prove` `explain` `decide` `recap` `celebrate` `fun` `act` | what the slide is for — the theme turns it into form (background, density, emphasis, alignment); see `intents.md`. No intent = the neutral form below |
+| `intent` | `hook` `problem` `reveal` `prove` `explain` `decide` `recap` `celebrate` `fun` `ask` `act` | what the slide is for — the theme turns it into form (background, density, emphasis, alignment); see `intents.md`. No intent = the neutral form below |
 | `bg` | `white` (default) `indigo` `accent` `sky` `lavender` `wash` `butter` | background of the neutral form (ignored when an intent is set); `indigo`, `accent` and `sky` turn text white and the title into an `h1` (`sky` uses the brand's `secondary`; where white cannot be read on it, under 4.5:1, the text stays dark) |
 | `section` | text | top-right chrome; **sticky**: holds until a later slide redefines it |
 | `eyebrow` | text | mono kicker above the title, 16 px between the two |
+| `timer` | whole minutes, 1 to 120 | with `intent: ask`: a countdown beside the eyebrow, started by a click or `T` |
+| `answers` | text, a link | with `intent: ask`: where to answer, at the foot of the slide. `ask` also takes `bg: highlight` |
 | `notes` | text | speaker notes (`N` key) |
 
 ## Slide content

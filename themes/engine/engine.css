@@ -910,8 +910,8 @@ body.is-editing .slide.is-active [data-line].is-inline{outline:2px solid var(--j
 .slide--highlight .wm--mark .wm-g{--gc:var(--jp-indigo-800)}
 
 /* centred intents: everything gathers in the middle */
-.slide--hook .body-pad,.slide--reveal .body-pad,.slide--celebrate .body-pad,.slide--fun .body-pad,.slide--act .body-pad{align-items:center;text-align:center;justify-content:center;padding-top:calc(96px * var(--type-scale,1))}
-.slide--hook .body-pad,.slide--celebrate .body-pad,.slide--fun .body-pad,.slide--act .body-pad{--body-gap:30px}
+.slide--hook .body-pad,.slide--reveal .body-pad,.slide--celebrate .body-pad,.slide--fun .body-pad,.slide--ask .body-pad,.slide--act .body-pad{align-items:center;text-align:center;justify-content:center;padding-top:calc(96px * var(--type-scale,1))}
+.slide--hook .body-pad,.slide--celebrate .body-pad,.slide--fun .body-pad,.slide--ask .body-pad,.slide--act .body-pad{--body-gap:30px}
 .slide--hook .slide-head,.slide--reveal .slide-head,.slide--celebrate .slide-head,.slide--fun .slide-head,.slide--act .slide-head{align-items:center}
 .slide--hook .prose,.slide--reveal .prose,.slide--celebrate .prose,.slide--fun .prose,.slide--act .prose{max-width:900px}
 .slide--hook .prose ul,.slide--reveal .prose ul,.slide--celebrate .prose ul,.slide--fun .prose ul,.slide--act .prose ul{text-align:left}
@@ -1111,6 +1111,34 @@ body:not(.motion-none):not(.is-editing) .slide--celebrate.is-active .wm-bit{anim
 .slide--fun .statement .mark{color:var(--jp-indigo-800);font-size:190px}.slide--fun .statement .q{color:var(--jp-indigo-800);transform:rotate(-1.5deg)}
 .slide--fun a.cta{background:var(--jp-indigo-800);color:var(--jp-yellow-500)}
 
+/* ask: a question to the room. Not a title page: the question starts on the left, and a « ? » in full colour stands on the right,
+   as tall as the page, its dot the deck's glyph (the one that travels lands there; its selector is repeated to outweigh the
+   neutral corners a document's own page gives it). The picture, if any, fills the page under a veil of the slide's own ground,
+   never black. --qx --qy: the centre of the « ? », --qk its scale (400 × 640 at 1) */
+.slide--ask{--ask-ground:var(--jp-indigo-800);--ask-ink:#fff;--ask-band:var(--jp-yellow-500);--ask-band-ink:var(--jp-indigo-800);--qx:81%;--qy:50%;--qk:.92}
+.slide--ask.slide--highlight{--ask-ground:var(--jp-yellow-500);--ask-ink:var(--jp-indigo-800);--ask-band:var(--jp-indigo-800);--ask-band-ink:#fff}
+.slide--ask .body-pad{z-index:3;align-items:flex-start;text-align:left;justify-content:center;width:880px;padding-right:0}
+.slide--ask .slide-head{gap:30px;align-items:flex-start}
+.slide--ask .slide-h2,.slide--ask .slide-h1{font-size:calc(80px * var(--type-scale,1));font-weight:900;line-height:1.05;letter-spacing:-.03em;max-width:none;color:var(--ask-ink)}
+.slide--ask.ask--short .slide-h2,.slide--ask.ask--short .slide-h1{font-size:calc(100px * var(--type-scale,1))}
+.slide--ask.ask--beside .slide-h2,.slide--ask.ask--beside .slide-h1{font-size:calc(52px * var(--type-scale,1))}
+.slide--ask .slide-lead{font-size:max(20px, calc(26px * var(--type-scale,1)));max-width:700px;color:var(--ask-ink)}
+.ask-bar{display:flex;align-items:stretch;gap:10px}
+.slide--ask .slide-eyebrow,.ask-timer{background:var(--ask-band);color:var(--ask-band-ink);font-size:20px;line-height:1;padding:13px 22px;border-radius:8px}
+.ask-timer{font-family:var(--font-mono);font-weight:700;font-variant-numeric:tabular-nums;background:transparent;color:var(--ask-ink);box-shadow:inset 0 0 0 2px var(--ask-band);cursor:pointer;user-select:none}
+.ask-timer.is-running,.ask-timer.is-over{background:var(--ask-band);color:var(--ask-band-ink)}
+body:not(.motion-none) .ask-timer.is-over{animation:jp-ask-over .7s ease-in-out 6 alternate}
+@keyframes jp-ask-over{to{opacity:.35}}
+.ask-answers{position:absolute;left:96px;width:760px;bottom:52px;z-index:4;margin:0;font-size:22px;line-height:1.35;font-weight:600;color:var(--ask-ink)}
+.ask-answers a{color:inherit}
+.slide--ask .wm{z-index:2}
+.slide--ask .wm-ask{position:absolute;left:var(--qx);top:var(--qy);translate:-50% -50%;height:calc(640px * var(--qk));width:calc(400px * var(--qk));color:var(--ask-band)}
+.slide--ask .wm--mark .wm-g.wm-g.wm-g.wm-g.wm-g{--wm-k:var(--qk);--gx:calc(var(--qx) + 8px * var(--qk));--gy:calc(var(--qy) + 238px * var(--qk));--gs:124px;--gr:0deg;--gc:var(--ask-band);--go:1}
+.slide--ask.slide--split .body-pad{width:880px;padding-right:0}
+.slide--ask.slide--split .split-media{left:0;background:var(--ask-ground)}
+.slide--ask.slide--split .split-media:before{display:none}
+.slide--ask.slide--split .split-media:after{display:block;z-index:3;inset:0;width:auto;height:auto;border-radius:0;background:var(--ask-ground);opacity:.8}
+.slide--ask.slide--split .split-media img{left:0;top:0;width:100%;height:100%;max-height:none;border-radius:0;box-shadow:none;object-fit:cover;object-position:center;filter:grayscale(.7)}
 /* act — one action, and it dominates */
 .slide--act .slide-h2{font-size:calc(64px * var(--type-scale,1));font-weight:900;max-width:1000px}
 .slide--act .slide-lead{color:rgba(255,255,255,.85);font-size:max(20px, calc(26px * var(--type-scale,1)))}
@@ -1215,9 +1243,14 @@ body:not(.motion-none):not(.is-editing) .slide--celebrate.is-active .wm-bit{anim
 :is(.layout-memo,.layout-doc) .cover-art{left:110px;right:110px;top:820px;bottom:-60px}
 :is(.layout-memo,.layout-doc) .slide--cover:has(.cover-art) .body-pad{padding-top:calc(180px * var(--type-scale,1))}
 /* intents on a page: the centred ones gather in the middle of the page, the hook picture fills the page */
-:is(.layout-memo,.layout-doc) .slide--hook .body-pad,:is(.layout-memo,.layout-doc) .slide--reveal .body-pad,:is(.layout-memo,.layout-doc) .slide--celebrate .body-pad,:is(.layout-memo,.layout-doc) .slide--fun .body-pad,:is(.layout-memo,.layout-doc) .slide--act .body-pad{padding-top:calc(150px * var(--type-scale,1))}
+:is(.layout-memo,.layout-doc) .slide--hook .body-pad,:is(.layout-memo,.layout-doc) .slide--reveal .body-pad,:is(.layout-memo,.layout-doc) .slide--celebrate .body-pad,:is(.layout-memo,.layout-doc) .slide--fun .body-pad,:is(.layout-memo,.layout-doc) .slide--ask .body-pad,:is(.layout-memo,.layout-doc) .slide--act .body-pad{padding-top:calc(150px * var(--type-scale,1))}
+:is(.layout-memo,.layout-doc) .slide--ask .body-pad.body-pad{width:100%;padding-right:110px;flex:1;justify-content:flex-start;padding-top:calc(190px * var(--type-scale,1))}
+:is(.layout-memo,.layout-doc) .slide--ask{--qx:67%;--qy:58%;--qk:1.3}
+:is(.layout-memo,.layout-doc,.layout-story) .slide--ask.slide--split .split-media:after{display:block}
 :is(.layout-memo,.layout-doc) .slide--hook.slide--split .body-pad{padding-right:110px}
+:is(.layout-memo,.layout-doc) .slide--ask.slide--split .split-media{position:absolute;inset:0;margin:0;height:auto;border-radius:0}
 :is(.layout-memo,.layout-doc) .slide--hook.slide--split .split-media{position:absolute;inset:0;margin:0;height:auto;border-radius:0}
+:is(.layout-memo,.layout-doc) .slide--ask.slide--split .split-media img{border-radius:0}
 :is(.layout-memo,.layout-doc) .slide--hook.slide--split .split-media img{border-radius:0}
 :is(.layout-memo,.layout-doc) .slide--explain .cards .card:not(:last-child):after{display:none}
 :is(.layout-memo,.layout-doc) .wm--mark{--wm-k:1.23}
@@ -1329,7 +1362,7 @@ body:not(.motion-none):not(.is-editing) .slide--celebrate.is-active .wm-bit{anim
 .layout-story .body-pad{padding:calc(120px * var(--type-scale,1)) 48px calc(96px * var(--type-scale,1));gap:calc(var(--body-gap,28px) * var(--type-scale,1));justify-content:center;flex:1} /* a tall screen: the content sits in the middle */
 .layout-story .slide-h1{font-size:calc(64px * var(--type-scale,1))}
 .layout-story .slide-h2{font-size:calc(48px * var(--type-scale,1));max-width:none}
-.layout-story .slide--split .slide-h2,.layout-story .slide--hook .slide-h2,.layout-story .slide--hook.slide--split .slide-h2,.layout-story .slide--problem .slide-h2,.layout-story .slide--celebrate .slide-h2,.layout-story .slide--act .slide-h2,.layout-story .slide--fun .slide-h2{font-size:calc(52px * var(--type-scale,1))}
+.layout-story .slide--split .slide-h2,.layout-story .slide--hook .slide-h2,.layout-story .slide--hook.slide--split .slide-h2,.layout-story .slide--problem .slide-h2,.layout-story .slide--celebrate .slide-h2,.layout-story .slide--ask .slide-h2,.layout-story .slide--act .slide-h2,.layout-story .slide--fun .slide-h2{font-size:calc(52px * var(--type-scale,1))}
 .layout-story .slide--reveal .slide-h2,.layout-story .slide--prove .slide-h2{font-size:calc(36px * var(--type-scale,1))}
 .layout-story .slide-lead{font-size:max(19px, calc(23px * var(--type-scale,1)))}
 .layout-story .slide--cover .slide-lead{font-size:24px}
@@ -1384,8 +1417,15 @@ body:not(.motion-none):not(.is-editing) .slide--celebrate.is-active .wm-bit{anim
 .layout-story .split-media .img-missing{left:0;top:0;width:100%;height:100%}
 .layout-story .split-media:before,.layout-story .split-media:after{display:none}
 .layout-story .split-block{position:relative;inset:auto;left:auto;right:auto;padding:0 48px calc(96px * var(--type-scale,1));justify-content:flex-start;flex:none}
+.layout-story .slide--ask.slide--split .split-media{position:absolute;inset:0;margin:0;height:auto;border-radius:0}
 .layout-story .slide--hook.slide--split .split-media{position:absolute;inset:0;margin:0;height:auto;border-radius:0}
+.layout-story .slide--ask.slide--split .split-media img{border-radius:0}
 .layout-story .slide--hook.slide--split .split-media img{border-radius:0}
+.layout-story .slide--ask .body-pad.body-pad{width:100%;padding-right:48px;flex:1;justify-content:flex-start;padding-top:150px}
+.layout-story .slide--ask{--qx:70%;--qy:67%;--qk:.72}
+.layout-story .slide--ask :is(.slide-h2,.slide-h1),.layout-story .slide--ask.slide--split .slide-h2{font-size:calc(66px * var(--type-scale,1))}
+.layout-story .slide--ask.ask--beside :is(.slide-h2,.slide-h1){font-size:calc(48px * var(--type-scale,1))}
+.layout-story .slide--ask.ask--short :is(.slide-h2,.slide-h1){font-size:calc(88px * var(--type-scale,1))}
 .layout-story .slide--hook.slide--split .body-pad{padding-right:48px}
 .layout-story .figure{max-width:none;width:auto}
 .layout-story .figure img{max-height:420px}
@@ -1393,7 +1433,7 @@ body:not(.motion-none):not(.is-editing) .slide--celebrate.is-active .wm-bit{anim
 .layout-story .slide--cover:has(.cover-art) .body-pad{justify-content:flex-start}
 .layout-story .cover-art{left:48px;right:48px;top:560px;bottom:-40px}
 .layout-story .slide--cover .slide-h1,.layout-story .slide--cover:has(.cover-art) .slide-h1{font-size:calc(58px * var(--type-scale,1))}
-.layout-story .slide--hook .body-pad,.layout-story .slide--reveal .body-pad,.layout-story .slide--celebrate .body-pad,.layout-story .slide--fun .body-pad,.layout-story .slide--act .body-pad{padding-top:calc(120px * var(--type-scale,1))}
+.layout-story .slide--hook .body-pad,.layout-story .slide--reveal .body-pad,.layout-story .slide--celebrate .body-pad,.layout-story .slide--fun .body-pad,.layout-story .slide--ask .body-pad,.layout-story .slide--act .body-pad{padding-top:calc(120px * var(--type-scale,1))}
 .layout-story .slide--problem .slide-head{border-left-width:8px;padding-left:20px}
 .layout-story .slide--act a.cta{height:72px;padding:0 36px;font-size:22px}
 .layout-story .wm--mark{--wm-k:.62}
@@ -1432,7 +1472,12 @@ body:not(.motion-none):not(.is-editing) .slide--celebrate.is-active .wm-bit{anim
 .layout-webpage .cover-art{top:auto;bottom:0;height:420px;overflow:hidden}
 .layout-webpage .slide--cover:has(.cover-art){min-height:1000px}
 .layout-webpage .slide--cover:has(.cover-art) .body-pad{padding-bottom:460px}
-.layout-webpage .slide--hook,.layout-webpage .slide--celebrate,.layout-webpage .slide--act{min-height:640px}
+.layout-webpage .slide--hook,.layout-webpage .slide--celebrate,.layout-webpage .slide--ask,.layout-webpage .slide--act{min-height:640px}
+.layout-story .ask-answers{left:48px;width:auto;right:48px;bottom:96px}
+:is(.layout-memo,.layout-doc) .ask-answers{left:110px;width:auto;right:110px;bottom:110px}
+.layout-webpage .slide--ask.slide--split .split-media{left:0}
+.layout-webpage .slide--ask.slide--split .body-pad{width:880px;padding-right:0}
+.layout-webpage .slide--ask .body-pad{min-height:640px;padding-bottom:calc(120px * var(--type-scale,1))}
 .layout-webpage .slide--hook.slide--split .split-media{left:0}
 .layout-webpage .wm--mark{--wm-k:.84}
 .layout-webpage .slide:not(.slide--intent) .wm--mark.wm--a .wm-g{--gx:89.8%;--gy:calc(100% - 100px)}

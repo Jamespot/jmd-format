@@ -104,7 +104,7 @@ export class Browser {
   async page(url, { network = true } = {}) {
     const t = await (await fetch(`http://127.0.0.1:${this.port}/json/new?${network ? url : 'about:blank'}`, { method: 'PUT' })).json();
     const ws = new WebSocket(t.webSocketDebuggerUrl);
-    await new Promise(res => ws.addEventListener('open', res));
+    await new Promise((res, rej) => { ws.addEventListener('open', res); for (const ev of ['error', 'close']) ws.addEventListener(ev, () => rej(new Error('Chrome closed the page'))); });
     const p = new Page(ws, t.id, this.port);
     await p.send('Page.enable'); await p.send('Runtime.enable');
     if (!network) { await p.send('Network.enable'); await p.send('Network.setBlockedURLs', { urls: BLOCKED_URLS }); await p.navigate(url); }
@@ -120,6 +120,8 @@ export class Browser {
     this.proc.once('exit', rm);
     try { this.proc.kill(); } catch { rm(); }
   }
+  /** End Chrome at once, whatever it is doing (lib/chrome-lane.mjs: the machine is short of memory, or a page hangs). */
+  kill() { this.close(); try { this.proc.kill('SIGKILL'); } catch { } }
 }
 
 export class Page {
@@ -130,17 +132,24 @@ export class Page {
       if (m.id && this.pending.has(m.id)) { this.pending.get(m.id)(m); this.pending.delete(m.id); }
       else if (m.method && this.listeners.has(m.method)) for (const fn of this.listeners.get(m.method)) fn(m.params);
     });
+    // a Chrome that dies answers nothing: what was asked of it fails, or its caller would wait for ever (2026-12-30)
+    this.gone = new Promise((_, rej) => ws.addEventListener('close', () => {
+      const e = new Error('Chrome closed the page'); rej(e);
+      for (const fn of this.pending.values()) fn({ error: e }); this.pending.clear();
+    }));
+    this.gone.catch(() => { });
   }
   /** subscribe to a CDP event (after the matching `.enable`) */
   on(method, fn) { if (!this.listeners.has(method)) this.listeners.set(method, []); this.listeners.get(method).push(fn); }
   /** navigate this tab and wait for its load event — open on about:blank first to catch what happens at load (console, CSP reports) */
   async navigate(url) {
     const loaded = new Promise(r => this.on('Page.loadEventFired', r));
-    await this.send('Page.navigate', { url }); await loaded;
+    await this.send('Page.navigate', { url }); await Promise.race([loaded, this.gone]);
   }
   send(method, params = {}) {
     const id = ++this.id;
     return new Promise((res, rej) => {
+      if (this.ws.readyState > 1) return rej(new Error(`${method}: Chrome closed the page`));
       this.pending.set(id, m => m.error ? rej(new Error(`${method}: ${m.error.message}`)) : res(m.result));
       this.ws.send(JSON.stringify({ id, method, params }));
     });
@@ -148,7 +157,7 @@ export class Page {
   /** reload this tab and wait for its load event — an eval sent before that may die with the page it started on */
   async reload() {
     const loaded = new Promise(r => this.on('Page.loadEventFired', r));
-    await this.send('Page.reload'); await loaded;
+    await this.send('Page.reload'); await Promise.race([loaded, this.gone]);
   }
   /** wait until the page in this tab has loaded, whichever page that now is */
   async loaded(ms = 10000) {

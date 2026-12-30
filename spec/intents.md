@@ -17,9 +17,9 @@ notes: the one thing to remember
 :::
 ```
 
-`intent:` is a slide-frontmatter key, optional, one of ten. **No intent = the neutral form**, the rendering as it is today; `bg:` is the one setting of that neutral form. An intent sets the background itself and overrides `bg:`. An unknown intent is a linter error (the set is closed).
+`intent:` is a slide-frontmatter key, optional, one of eleven. **No intent = the neutral form**, the rendering as it is today; `bg:` is the one setting of that neutral form. An intent sets the background itself and overrides `bg:` (`ask` alone takes one, `bg: highlight`). An unknown intent is a linter error (the set is closed).
 
-## The ten intents
+## The eleven intents
 
 | intent | the slide wants to… | the form the theme gives it |
 |---|---|---|
@@ -32,13 +32,38 @@ notes: the one thing to remember
 | `recap` | fix three things in memory | compact, ticked, big markers, no picture |
 | `celebrate` | congratulate, thank, mark a milestone | warmth: the name or the number huge, accent or highlight background, the brand's glyphs in a festive mood |
 | `fun` | make people laugh, lighten, surprise | off-beat tone: a giant quotation, a brand glyph as a wink, full highlight background, playful markers — never an emoji, never a color outside the palette |
+| `ask` | put a question to the room and wait for the answers | the question very large on the left, and on the right a « ? » as tall as the page, in full colour, whose dot is the brand's glyph; a picture fills the page under a veil of the brand's colour; the `eyebrow:` as a band, a countdown and the place to answer when written |
 | `act` | trigger the action: who does what, when | the CTA dominates, one action only, contact visible; closes the slide and often the deck |
 
 Retired candidates, and why: *frame* (setting the scene) is the neutral slide — no intent. *inspire* is `hook`. *important* is `reveal`. *reassure* (logos, certifications) belongs to a sales register. *pause* is what the `section` block already does.
 
+## `ask`: a question to the room
+
+```markdown
+---
+intent: ask
+eyebrow: Your turn
+timer: 10
+answers: S15E01 thread
+---
+## What would you stop doing tomorrow?
+
+![The team at work](assets/team.jpg)
+```
+
+- **The question is the title**, one sentence ending with `?`. Up to 36 characters it is written larger still. A lead of one line may follow; no block beside it.
+- **The picture** fills the page whatever its modifier, greyed, under a veil of the slide's own ground: the deep colour, or the brand's highlight with `bg: highlight`. Never black.
+- **It is not a title page**: the question starts on the left whatever the brand's `align`, and the « ? » is the slide's second element, never a watermark. On a tall page (Story, Memo, Doc) the question is at the top and the « ? » below it.
+- **The « ? »** is the intent's own form: it is drawn even when the brand or the deck has `watermark: none`.
+- **`timer:`** is whole minutes, 1 to 120. It is drawn at its full time and nothing starts by itself: a click on it, or `T`, starts it, pauses it, and past zero puts it back. It goes on while other slides are shown. Printed, exported or in a PDF, it is the time given.
+- **`answers:`** says where to answer, at the foot of the slide, after « Answers → » (« Réponses → » when the deck's `lang:` is French); a `[text](url)` link works.
+- **The linter** warns, never blocks: `ask-question` (no `?` at the end of the title, or more than one sentence), `ask-alone` (a block beside the question), `ask-timer` (a `timer:` that is not whole minutes). `timer:` and `answers:` on another slide are not drawn, said as info (`ask-only`).
+
+`act` says what to do; `ask` waits for what the room has to say.
+
 ## How intents become form without a combinatorial explosion
 
-Ten intents × nine blocks would be ninety rules. Instead each intent sets **six levers** on the slide — CSS variables carried by `.slide--<intent>` — and every block reads the levers:
+Eleven intents × nine blocks would be a hundred rules. Instead each intent sets **six levers** on the slide — CSS variables carried by `.slide--<intent>` — and every block reads the levers:
 
 | lever | values | who moves it |
 |---|---|---|
@@ -52,14 +77,14 @@ Ten intents × nine blocks would be ninety rules. Instead each intent sets **six
 
 **The glyph that travels** *(1.16.0)*. With `watermark: mark` a deck has one glyph — the first of the brand's shape family, the same on every slide — and the intent poses it. Presenting, it is not redrawn slide after slide: it flies from the pose it had to the one it gets, and on `explain` it lands on the corner of each step as the step arrives, like a tick. So the arc of the deck is something one sees before reading it, and every brand gets its own character from its own mark file, with nothing added to the source. A pose is static where nothing moves (motion none, Doc, Webpage, print, PNG, the editor); `act` and `decide` hang on a measure (the button, the recommended option), taken after the fit — numbers off the DOM, never off the source.
 
-Then a handful of targeted rules where the meaning demands it: `metrics` under `reveal` (one huge number), `cards` and lists under `explain` (numbered), `compare`/`cards` under `decide` (the recommended option forward), `cards`/lists under `recap` (ticks), the CTA under `act`, glyph play under `celebrate` and `fun`. About twenty rules, not ninety.
+Then a handful of targeted rules where the meaning demands it: `metrics` under `reveal` (one huge number), `cards` and lists under `explain` (numbered), `compare`/`cards` under `decide` (the recommended option forward), `cards`/lists under `recap` (ticks), the CTA under `act`, glyph play under `celebrate` and `fun`. About twenty rules, not a hundred.
 
 ## The story linter (warnings, never blocking)
 
 An intent per slide makes the deck's arc readable: `hook › problem › reveal › prove › explain › decide › act`. The linter can then say, as warnings:
 
 - `story-open`: the deck does not open on `hook` (or a cover)
-- `story-close`: the deck does not close on `act` or `recap`
+- `story-close`: the deck does not close on `act`, `recap` or `ask`
 - `story-tension`: two `problem` slides in a row with no `reveal` after them
 - `story-monotone`: more than half the slides share one intent
 - `story-fun`: more than one `fun` in ten slides

@@ -4,7 +4,7 @@
 globalThis.JMD = (function () {
   'use strict';
 
-  var VERSION = '1.71.4';
+  var VERSION = '1.72.0';
   var FORMAT_MAX = 3;
   /* What the words of a past format meant (spec/jmd.md § Versioning). A word that changes meaning moves the format up and
      leaves a step here: parse() brings a document up to the current meaning, step after step, so a deck written in an older
@@ -1925,20 +1925,26 @@ globalThis.JMD = (function () {
     var L = [0, 2, 4].reduce(function (sum, at, i) { var v = parseInt(m[1].substr(at, 2), 16) / 255; return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); }, 0);
     return 1.05 / (L + 0.05) < 4.5;
   }
+  /* `ask` (spec/intents.md): the one intent with a choice of ground, the deep colour or, with `bg: highlight`, the brand's
+     highlight; its countdown is `timer:`, whole minutes, 1 to 120. */
+  function intentBg(m) { return m.intent === 'ask' && String(m.bg || '').toLowerCase() === 'highlight' ? 'highlight' : INTENT_BG[m.intent]; }
+  function askMinutes(v) { var t = /^(\d{1,3})(?:\s*(?:min|mn|minutes?|'))?$/i.exec(String(v == null ? '' : v).trim()); return t && +t[1] >= 1 && +t[1] <= 120 ? +t[1] : null; }
+  // the hook of a « ? » whose dot is left out: the deck's glyph comes and stands there (engine.css)
+  var ASK_HOOK = '<svg class="wm-ask" viewBox="0 0 400 640"><path d="M70 190C70 95 128 45 204 45C284 45 338 98 338 172C338 262 208 280 208 420" fill="none" stroke="currentColor" stroke-width="76" stroke-linecap="round"/></svg>';
   function renderSlide(slide, idx, ctx) {
     ctx.slideCredits = []; // the stock photos' credits of this slide, gathered by imgTag
     var m = slide.meta, intent = INTENTS.indexOf(m.intent) >= 0 ? m.intent : null;
     if (ctx.layout === 'doc' && isPage(m)) return renderDocPage(slide, idx, ctx);
     /* In a long document an intent is a page's, as everywhere: the engine makes the pages, so a page has to be written to carry
        one — a page of its own (`page: yes`, renderDocPage), or the opening page of a chapter. A chapter's dark intent (hook,
-       problem, celebrate, act, fun) gives it an opening page in that form — its title, its lead, a `.cover` picture — and
+       problem, celebrate, ask, act, fun) gives it an opening page in that form — its title, its lead, a `.cover` picture — and
        the reading goes on on white pages; a light one (reveal, prove, explain, decide, recap) shapes the chapter's blocks.
        A chapter's own pages are white: `bg:` belongs to a page. */
     var opener = ctx.layout === 'doc' && intent && DOC_INTENTS.indexOf(intent) < 0 ? intent : null;
     if (opener) intent = null;
     var memoFlow = ctx.layout === 'doc' && !!ctx.memoFlow;
     if (memoFlow) opener = null; // a memo has no cover: a dark intent opens no page there (`memo-intent`), `page: yes` is the way to one
-    var bg = ctx.layout === 'doc' ? 'white' : intent ? INTENT_BG[intent] : (m.bg || 'white'); // an intent sets the background itself
+    var bg = ctx.layout === 'doc' ? 'white' : intent ? intentBg(m) : (m.bg || 'white'); // an intent sets the background itself
     /* The cover's page as the charter sets it (`cover-bg`, 2026-11-12): white — the hook's form, written for a coloured page,
        gives way to the cover's own, its intent still said (data-intent) — or the deep colour. A Slide's, a Story's and a
        webpage's cover; a Doc's cover page is its own. Nothing changes for a brand that leaves it out. */
@@ -1988,6 +1994,8 @@ globalThis.JMD = (function () {
     var flow = ctx.layout === 'doc';
     var right = flow ? null : images.find(function (n) { return has(n.attrs, 'right'); });
     var cover = flow ? null : images.find(function (n) { return has(n.attrs, 'cover'); });
+    var ask = intent === 'ask' && !plainCover, askPic = ask && !flow && images[0]; // its picture fills the page, whatever it was marked
+    if (askPic) { right = images[0]; cover = null; }
     var rightBlock = flow ? null : slide.nodes.find(function (n) { return n.type === 'block' && has(n.attrs, 'right') && BLOCKS[n.name] && !BLOCKS[n.name].full; });
     var classes = ['slide', 'slide--' + bg].concat(pageLayout(ctx));
     if (intent && !plainCover) classes.push('slide--' + intent, 'slide--intent');
@@ -1996,6 +2004,9 @@ globalThis.JMD = (function () {
       if (secPages[secTurn - 1].mark) classes.push('brand-section-mark');
     }
     if (endPage) classes.push('brand-end');
+    // a short question is written larger still; one with a block or a text beside it gives them the room
+    if (ask && slide.nodes.some(function (n) { return n.type === 'block' || n.type === 'prose'; })) classes.push('ask--beside');
+    else if (ask && title && title.text.length <= 36) classes.push('ask--short');
     if (right) classes.push('slide--split');
     if (rightBlock) classes.push('slide--split-block');
     if (title && title.level === 1 && ctx.layout !== 'doc') classes.push('slide--cover'); // a long document's `#` is a chapter's title
@@ -2016,10 +2027,12 @@ globalThis.JMD = (function () {
       inner = BLOCKS[full.name].render(full, ctx);
     } else {
       var head = '';
-      if (m.eyebrow || title) {
+      var minutes = ask ? askMinutes(m.timer) : null; // drawn at its full time; a click or T starts it (james-jmd.js)
+      if (m.eyebrow || title || minutes) {
         var h = title && title.level === 1 && ctx.layout !== 'doc' ? 'h1' : 'h2', hc = memoFlow ? 'slide-h2 doc-title ' + (idx === 0 && title && title.level === 1 ? 'memo-title' : 'memo-section') : ctx.layout === 'doc' ? 'slide-h2 doc-title' : title && title.level === 1 ? 'slide-h1' : 'slide-h2';
-        head = '<div class="slide-head">' +
-          (m.eyebrow ? '<div class="slide-eyebrow"' + src(metaLine(slide, 'eyebrow')) + '>' + inline(m.eyebrow) + '</div>' : '') +
+        var kicker = m.eyebrow ? '<div class="slide-eyebrow"' + src(metaLine(slide, 'eyebrow')) + '>' + inline(m.eyebrow) + '</div>' : '';
+        if (minutes) kicker = '<div class="ask-bar">' + kicker + '<div class="ask-timer" role="timer" data-minutes="' + minutes + '">' + pad2(minutes) + ':00</div></div>';
+        head = '<div class="slide-head">' + kicker +
           (title ? '<' + h + ' class="' + hc + '"' + (LONG ? ' id="' + LONG.anchor + '"' : '') + src(title.map[0]) + '>' + inline(title.text) + '</' + h + '>' : '') +
           '</div>';
       }
@@ -2060,6 +2073,7 @@ globalThis.JMD = (function () {
       inner = '<div class="body-pad">' + head + body + '</div>';
       if (right) inner += '<div class="split-media">' + imgTag(right.src, right.alt, ctx) + '</div>';
       if (rightBlock) inner += '<div class="split-block">' + BLOCKS[rightBlock.name].render(rightBlock, ctx) + '</div>';
+      if (ask && m.answers) inner += '<p class="ask-answers"><b>' + (/^fr/i.test(ctx.lang || '') ? 'Réponses' : 'Answers') + ' →</b> <span' + src(metaLine(slide, 'answers')) + '>' + inline(m.answers) + '</span></p>';
       if (cover) inner += '<div class="cover-art">' + imgTag(cover.src, cover.alt, ctx) + '</div>';
     }
     if (brandArt) inner += '<div class="brand-cover-art">' + imgTag(BRAND_COVER, '', ctx) + '</div>';
@@ -2067,14 +2081,15 @@ globalThis.JMD = (function () {
     // the watermark: a brand feature, never on a slide that has its own decoration. With `mark` it is the deck's glyph — one shape
     // for the whole deck, posed by the intent (engine.css), carried from slide to slide by the presenter; `celebrate` multiplies it
     var wm = ctx.brand.watermark || 'mark', decorated = full || right || cover || brandArt || endPage;
+    if (ask && !full) { wm = 'mark'; decorated = false; } // the « ? » is the slide's form, whatever the brand's watermark, and over its picture too
     var glyph = '<use href="#' + (+ctx.brand.glyphs ? 'brand-glyph-1' : 'brand-mark') + '"/>';
     var watermark = wm === 'none' || decorated ? ''
-      : '<div class="wm wm--' + esc(wm) + ' wm--' + (idx % 2 ? 'b' : 'a') + '" aria-hidden="true">' + (wm === 'mark' ? '<svg class="wm-g">' + glyph + '</svg>' + (intent === 'celebrate' ? new Array(7).join('<svg class="wm-bit">' + glyph + '</svg>') : '') : '') + '</div>';
+      : '<div class="wm wm--' + esc(wm) + ' wm--' + (idx % 2 ? 'b' : 'a') + '" aria-hidden="true">' + (wm === 'mark' ? '<svg class="wm-g">' + glyph + '</svg>' + (intent === 'celebrate' ? new Array(7).join('<svg class="wm-bit">' + glyph + '</svg>') : '') : '') + (ask ? ASK_HOOK : '') + '</div>';
     // the brand's own elements (decor:, 1.49.0): data the build validated, posed behind everything like the watermark, never on a
     // slide whose photo is its cover. A memo, a long document and a web page are one flow: their corners and page-sized drawings
     // go on the first page only (paginate() keeps the edges on the sheets it adds); the pages a charter names are cover, dark, light
     var opening = classes.indexOf('slide--cover') >= 0, section = !!(full && full.name === 'section');
-    var decor = cover ? '' : decorLayer(ctx, bg, intent, idx, opening || intent === 'hook' || intent === 'celebrate' || section, { opening: opening, section: section });
+    var decor = cover || askPic ? '' : decorLayer(ctx, bg, intent, idx, opening || intent === 'hook' || intent === 'celebrate' || section, { opening: opening, section: section });
     // under a cover photo the foot of the slide is the photo: the credit sits on it, in a dark chip, rather than over it in grey
     var credit = ctx.slideCredits.length ? '<div class="img-credit' + (cover ? ' img-credit--cover' : '') + '">' + esc(ctx.slideCredits.join(' · ')) + '</div>' : '';
     var page = decor + watermark + chrome + inner + tag + credit;
@@ -2145,7 +2160,7 @@ globalThis.JMD = (function () {
     return '<div class="slide-band"><span class="band-l">' + esc(ctx.brand.footer || '') + '</span><span class="band-r">' + right + '</span></div>';
   }
 
-  /* A page of its own in a long document (`page: yes`): a memo page set in the flow — any of the ten intents, its `bg:`, one
+  /* A page of its own in a long document (`page: yes`): a memo page set in the flow — any of the intents, its `bg:`, one
      sheet, laid out as the memo lays out a page and never cut; a key figure, a quote, a decision, a call to act between two
      stretches of reading. It opens no chapter: it is not in the contents, its running head is the chapter it sits in. */
   function isPage(m) { return m.page != null && !/^(no|false|0)$/i.test(String(m.page)); }
@@ -2259,10 +2274,10 @@ globalThis.JMD = (function () {
   /* ───────────────────────── linter ───────────────────────── */
   var BGS = ['white', 'indigo', 'accent', 'sky', 'lavender', 'wash', 'butter'];
   // intents (spec/intents.md): what the slide is for; the theme turns it into form. No intent = the neutral form (bg: applies).
-  var INTENTS = ['hook', 'problem', 'reveal', 'prove', 'explain', 'decide', 'recap', 'celebrate', 'fun', 'act'];
+  var INTENTS = ['hook', 'problem', 'reveal', 'prove', 'explain', 'decide', 'recap', 'celebrate', 'fun', 'ask', 'act'];
   var BRAND_COVER = 'jmd:brand-cover'; // the charter's cover picture in the picture table (tools/build.mjs)
-  var INTENT_BG = { hook: 'accent', problem: 'indigo', reveal: 'white', prove: 'wash', explain: 'white', decide: 'lavender', recap: 'butter', celebrate: 'accent', fun: 'highlight', act: 'indigo' };
-  var INTENT_ABOUT = { hook: 'catch attention, give the vision', problem: 'show what is wrong', reveal: 'the key idea, one hero', prove: 'the evidence, dense and equal', explain: 'how it works, step by step', decide: 'the options and the decision', recap: 'three things to remember', celebrate: 'congratulate, thank, a milestone', fun: 'make people laugh', act: 'who does what, when' };
+  var INTENT_BG = { hook: 'accent', problem: 'indigo', reveal: 'white', prove: 'wash', explain: 'white', decide: 'lavender', recap: 'butter', celebrate: 'accent', fun: 'highlight', ask: 'indigo', act: 'indigo' };
+  var INTENT_ABOUT = { hook: 'catch attention, give the vision', problem: 'show what is wrong', reveal: 'the key idea, one hero', prove: 'the evidence, dense and equal', explain: 'how it works, step by step', decide: 'the options and the decision', recap: 'three things to remember', celebrate: 'congratulate, thank, a milestone', fun: 'make people laugh', ask: 'put a question to the room', act: 'who does what, when' };
 
   /* ───────────────────────── shapes: what one can type ─────────────────────────
      One line of help and a minimal valid snippet per shape — the editor's palette and contextual hint read this table. */
@@ -2284,7 +2299,7 @@ globalThis.JMD = (function () {
     { name: 'link', hint: '[Label →](url){.cta} a button · [text](url) inline', snippet: '[Learn more →](https://example.com){.cta}' }
   ];
   var CONTEXT_HINTS = {
-    frontmatter: 'intent: ' + INTENTS.join(' · ') + '  ·  bg: ' + BGS.join(' · ') + ' (neutral form only — not with an intent)  ·  section: (sticky)  ·  eyebrow:  ·  notes:',
+    frontmatter: 'intent: ' + INTENTS.join(' · ') + '  ·  bg: ' + BGS.join(' · ') + ' (neutral form only — not with an intent)  ·  section: (sticky)  ·  eyebrow:  ·  notes:  ·  with intent: ask, timer: (minutes) · answers: (where to answer) · bg: highlight',
     title: '## slide title, one line · # cover title',
     blank: '::: name opens a block · ![](file){.right} an image · [text](url){.cta} a button · - bullet',
     text: 'lead paragraph · **bold** · [text](url) · keep it to two lines',
@@ -2310,10 +2325,10 @@ globalThis.JMD = (function () {
     var run = 0, prevBg = null;
     doc.slides.forEach(function (s, i) {
       var n = i + 1, m = s.meta;
-      if (m.bg && BGS.indexOf(m.bg) < 0) err(n, null, 'bg', 'unknown background `' + m.bg + '`: ' + BGS.join(', '));
+      if (m.bg && BGS.indexOf(m.bg) < 0 && !(m.intent === 'ask' && m.bg === 'highlight')) err(n, null, 'bg', 'unknown background `' + m.bg + '`: ' + BGS.join(', '));
       if (m.intent && INTENTS.indexOf(m.intent) < 0) err(n, null, 'intent', 'unknown intent `' + m.intent + '`: ' + INTENTS.join(', '));
-      if (m.intent && m.bg && INTENTS.indexOf(m.intent) >= 0) info(n, null, 'intent-bg', 'the intent sets the background; `bg: ' + m.bg + '` is ignored');
-      var bg = m.intent && INTENT_BG[m.intent] ? INTENT_BG[m.intent] : (m.bg || 'white');
+      if (m.intent && m.bg && INTENTS.indexOf(m.intent) >= 0 && !(m.intent === 'ask' && m.bg === 'highlight')) info(n, null, 'intent-bg', 'the intent sets the background; `bg: ' + m.bg + '` is ignored');
+      var bg = m.intent && INTENT_BG[m.intent] ? intentBg(m) : (m.bg || 'white');
       run = bg === prevBg ? run + 1 : 1; prevBg = bg;
       if (bg !== 'white' && run === 3) warn(n, null, 'same-bg', 'three consecutive slides on the ' + bg + ' background');
       if (!m.notes) info(n, null, 'no-notes', 'no speaker notes');
@@ -2339,6 +2354,13 @@ globalThis.JMD = (function () {
         });
         Object.keys(defs).forEach(function (id) { if (!called[id]) warn(n, null, 'note-unused', 'note `[^' + id + ']` is given but never called: put `[^' + id + ']` where it belongs in the text, or remove it'); });
       }
+      if (m.intent === 'ask') { // a question to the room is one question, and nothing beside it
+        var q = title ? title.text.replace(/[*_`]/g, '').trim() : '';
+        if (!/[?？؟]$/.test(q)) warn(n, null, 'ask-question', '`intent: ask` puts one question to the room: the title is that question and ends with `?`');
+        else if (/[.!?…？؟]["»”’)]*\s+\S/.test(q.replace(/\s+[?？؟]$/, ''))) warn(n, null, 'ask-question', '`intent: ask` puts one question to the room: the title holds more than one sentence, keep the question and move the rest to the lead or the notes');
+        if (blocks.length) warn(n, blocks[0].name, 'ask-alone', '`intent: ask`: the question stands alone; put `::: ' + blocks[0].name + '` on the slide before or after it');
+        if (m.timer != null && askMinutes(m.timer) == null) warn(n, null, 'ask-timer', '`timer: ' + cut(String(m.timer), 20) + '` is not drawn: whole minutes, 1 to 120 (`timer: 10`)');
+      } else ['timer', 'answers'].forEach(function (k) { if (m[k] != null) info(n, null, 'ask-only', '`' + k + ':` is drawn on a slide with `intent: ask` only'); });
       if (title && title.text.length > 60) warn(n, null, 'title-length', 'title is ' + title.text.length + ' characters, 60 recommended');
       var lead = s.nodes.find(function (x) { return x.type === 'lead'; });
       if (lead && lead.text.length > 200 && !memoFlows(doc)) warn(n, null, 'lead-length', 'lead is ' + lead.text.length + ' characters, 200 recommended');
@@ -2531,7 +2553,7 @@ globalThis.JMD = (function () {
     if (arc.some(Boolean) && doc.slides.length >= 4) {
       var N = arc.length, firstTitle = doc.slides[0].nodes.find(function (x) { return x.type === 'title'; });
       if (arc[0] !== 'hook' && !(firstTitle && firstTitle.level === 1)) warn(1, null, 'story-open', 'the deck opens without a hook (or a cover)');
-      if (arc[N - 1] !== 'act' && arc[N - 1] !== 'recap') warn(N, null, 'story-close', 'the deck closes without act or recap');
+      if (['act', 'recap', 'ask'].indexOf(arc[N - 1]) < 0) warn(N, null, 'story-close', 'the deck closes without act or recap (or a question to the room, ask)');
       arc.forEach(function (a, i) { if (a === 'problem' && arc[i + 1] === 'problem' && arc[i + 2] !== 'reveal') warn(i + 2, null, 'story-tension', 'two problem slides in a row with no reveal after them'); });
       var counts = {}; arc.forEach(function (a) { if (a) counts[a] = (counts[a] || 0) + 1; });
       Object.keys(counts).forEach(function (a) { if (counts[a] > N / 2) warn(0, null, 'story-monotone', counts[a] + ' of ' + N + ' slides are `' + a + '`'); });
